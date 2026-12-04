@@ -43,3 +43,47 @@ jobs:
       - name: Run native extractor fixture tests
         shell: powershell
         run: .\tests\run_fixture_tests.ps1
+
+      - name: Run C# unit tests
+        shell: powershell
+        run: ./tests/run_cs_tests.ps1
+
+  python-tests:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install test dependencies
+        shell: pwsh
+        run: |
+          pip install pyuepak==0.2.7 UnityPy==1.25.0 lz4 zstandard brotli pillow
+          if ($LASTEXITCODE -ne 0) { throw "pip install failed." }
+
+      - name: Patch pyuepak (aes_windows, oodle, offline patches)
+        shell: pwsh
+        run: |
+          $sitePackages = python -c "import site; print([p for p in site.getsitepackages() if 'site-packages' in p][0])"
+          $pyuepak = Join-Path $sitePackages "pyuepak"
+          Copy-Item source/scripts/pyuepak_aes_windows.py (Join-Path $pyuepak "aes_windows.py") -Force
+          Copy-Item source/scripts/pyuepak_oodle_local.py (Join-Path $pyuepak "oodle.py") -Force
+          python source/scripts/patch_pyuepak_offline.py $sitePackages
+          if ($LASTEXITCODE -ne 0) { throw "pyuepak patch failed." }
+          Copy-Item third_party/oozextract/GameAssetTool.OozExtract.dll $pyuepak -Force
+
+      - name: Check shared Unity helper sync
+        shell: pwsh
+        run: |
+          python tests/check_shared_helpers.py
+          if ($LASTEXITCODE -ne 0) { throw "Shared helper drift detected." }
+
+      - name: Run Python engine-script tests
+        shell: pwsh
+        run: |
+          python tests/test_engine_scripts.py
+          if ($LASTEXITCODE -ne 0) { throw "Python engine-script tests failed." }

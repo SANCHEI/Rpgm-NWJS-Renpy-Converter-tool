@@ -224,19 +224,311 @@ def decode_tlg5(content):
     return Image.frombytes("RGBA", (width, height), bytes(pixels))
 
 
+# TLG6 reference: krkrz tlg-wic-codec libtlg (LoadTLG.cpp, tvpgl.c) and
+# krkrz visual/SaveTLG6.cpp; cross-checked against morkt/GARbro
+# ArcFormats/KiriKiri/ImageTLG.cs and vn-tools/tlg2png.
+TLG6_BLOCK_SIZE = 8
+TLG6_GOLOMB_COMPRESSED = (
+    (3, 7, 15, 27, 63, 108, 223, 448, 130),
+    (3, 5, 13, 24, 51, 95, 192, 384, 257),
+    (2, 5, 12, 21, 39, 86, 155, 320, 384),
+    (2, 3, 9, 18, 33, 61, 129, 258, 511),
+)
+
+
+def _tlg6_bit_length_table():
+    table = [[0] * 4 for _ in range(4 * 2 * 128)]
+    for n in range(4):
+        a = 0
+        for i in range(9):
+            for _ in range(TLG6_GOLOMB_COMPRESSED[n][i]):
+                table[a][n] = i
+                a += 1
+    return table
+
+
+TLG6_BIT_LENGTH_TABLE = _tlg6_bit_length_table()
+
+# Chroma mode mixing table (chroma_mode -> ((bB, bG, bR), (gB, gG, gR), (rB, rG, rR)));
+# the stored delta bytes (IB, IG, IR) mix into the B/G/R delta contributions:
+# B = bB*IB + bG*IG + bR*IR and so on, all modulo 256.
+TLG6_CHROMA_MODES = (
+    ((1, 0, 0), (0, 1, 0), (0, 0, 1)),
+    ((1, 1, 0), (0, 1, 0), (0, 1, 1)),
+    ((1, 0, 0), (1, 1, 0), (1, 1, 1)),
+    ((1, 1, 1), (0, 1, 1), (0, 0, 1)),
+    ((1, 0, 1), (1, 1, 1), (1, 1, 2)),
+    ((1, 0, 1), (1, 1, 1), (0, 0, 1)),
+    ((1, 1, 0), (0, 1, 0), (0, 0, 1)),
+    ((1, 0, 0), (1, 1, 0), (0, 0, 1)),
+    ((1, 0, 0), (0, 1, 0), (0, 1, 1)),
+    ((2, 1, 1), (1, 1, 1), (1, 0, 1)),
+    ((1, 0, 1), (0, 1, 1), (0, 0, 1)),
+    ((1, 0, 0), (1, 1, 0), (1, 0, 1)),
+    ((1, 0, 0), (1, 1, 1), (1, 0, 1)),
+    ((1, 1, 0), (1, 2, 1), (1, 1, 1)),
+    ((1, 1, 1), (0, 1, 1), (1, 1, 2)),
+    ((1, 0, 0), (2, 1, 0), (2, 0, 1)),
+)
+
+
+def _tlg6_filter_types_context():
+    # LZSS dictionary seeded with the training text used by the TLG6
+    # chroma filter type stream (krkrz TVPTLG6 chroma filter codes).
+    context = [bytearray(4096), 0]
+    position = 0
+    for i in range(32):
+        for j in range(16):
+            for _ in range(4):
+                context[0][position] = i
+                position += 1
+            for _ in range(4):
+                context[0][position] = j
+                position += 1
+    return context
+
+
+def _tlg6_bit_skip(pool, state, count):
+    total = state[0] * 8 + state[1] + count
+    if (total + 7) // 8 > len(pool):
+        raise ValueError("TLG6 golomb stream is truncated.")
+    state[0], state[1] = total // 8, total % 8
+
+
+def _tlg6_bit_read(pool, state, count):
+    value = 0
+    for shift in range(count):
+        if state[0] >= len(pool):
+            raise ValueError("TLG6 golomb stream is truncated.")
+        value |= ((pool[state[0]] >> state[1]) & 1) << shift
+        state[1] += 1
+        if state[1] == 8:
+            state[1] = 0
+            state[0] += 1
+    return value
+
+
+def _tlg6_leading_zeros(pool, state, limit):
+    byte_index, bit_index = state
+    count = 0
+    while count < limit:
+        if byte_index >= len(pool):
+            raise ValueError("TLG6 golomb stream is truncated.")
+        value = pool[byte_index] >> bit_index
+        if value:
+            count += (value & -value).bit_length() - 1
+            return count
+        take = 8 - bit_index
+        if count + take >= limit:
+            return limit
+        count += take
+        byte_index += 1
+        bit_index = 0
+    return count
+
+
+def _tlg6_read_golomb_value(pool, state, k):
+    # Escape window: the krkrz decoder fetches 32 bits from the current byte
+    # and shifts by the intra-byte position, so only 32 - p bits are checked.
+    zeros = _tlg6_leading_zeros(pool, state, 32 - state[1])
+    if zeros == 32 - state[1]:
+        _tlg6_bit_skip(pool, state, zeros)
+        quotient = _tlg6_bit_read(pool, state, 8)
+        low = _tlg6_bit_read(pool, state, k)
+        return (quotient << k) + low
+    _tlg6_bit_skip(pool, state, zeros + 1)
+    suffix = _tlg6_bit_read(pool, state, k)
+    return (zeros << k) + suffix
+
+
+def _tlg6_decode_golomb_channel(bit_pool, pixel_count):
+    pool = bytes(bit_pool) + bytes(8)
+    state = [0, 1]
+    zero = 0 if (pool[0] & 1) else 1
+    values = []
+    n = 3
+    a = 0
+    filled = 0
+    while filled < pixel_count:
+        zeros = _tlg6_leading_zeros(pool, state, 1 << 30)
+        _tlg6_bit_skip(pool, state, zeros + 1)
+        count = (1 << zeros) + _tlg6_bit_read(pool, state, zeros)
+        if filled + count > pixel_count:
+            raise ValueError("TLG6 golomb run overflows the block.")
+        if zero:
+            values.extend([0] * count)
+            filled += count
+        else:
+            for _ in range(count):
+                k = TLG6_BIT_LENGTH_TABLE[a][n]
+                m = _tlg6_read_golomb_value(pool, state, k)
+                if m & 1:
+                    values.append((m >> 1) + 1)
+                else:
+                    values.append(255 - (m >> 1))
+                a += m >> 1
+                n -= 1
+                if n < 0:
+                    a >>= 1
+                    n = 3
+            filled += count
+        zero ^= 1
+    return values
+
+
+def _tlg6_med(a, b, c):
+    if c >= (a if a > b else b):
+        return a if a < b else b
+    if c < (a if a < b else b):
+        return a if a > b else b
+    return (a + b - c) & 0xFF
+
+
+def _tlg6_decode_line(image, width, prevline, curline, yy, y, ylim, bheight,
+                      filter_types, ft_row, skipblockbytes, pixelbuf,
+                      initialp, colors):
+    p = list(initialp)
+    up = list(initialp)
+    for i in range((width + TLG6_BLOCK_SIZE - 1) // TLG6_BLOCK_SIZE):
+        block_x = i * TLG6_BLOCK_SIZE
+        ww = min(TLG6_BLOCK_SIZE, width - block_x)
+        mode = filter_types[ft_row + i]
+        chroma = TLG6_CHROMA_MODES[(mode >> 1) & 15]
+        average = mode & 1
+        r = yy - y
+        stream_row = r if i % 2 == 0 else bheight - 1 - r
+        reversed_row = 1 if (r & 1) else 0
+        for c in range(ww):
+            x = block_x + c
+            column = ww - 1 - c if reversed_row else c
+            index = (i * skipblockbytes + stream_row * ww + column) * 4
+            ib = pixelbuf[index]
+            ig = pixelbuf[index + 1]
+            ir = pixelbuf[index + 2]
+            ia = pixelbuf[index + 3]
+            offset = (prevline + x) * 4 if prevline is not None else None
+            u = list(image[offset:offset + 4]) if offset is not None else list(initialp)
+            delta = [
+                (chroma[0][0] * ib + chroma[0][1] * ig + chroma[0][2] * ir) & 0xFF,
+                (chroma[1][0] * ib + chroma[1][1] * ig + chroma[1][2] * ir) & 0xFF,
+                (chroma[2][0] * ib + chroma[2][1] * ig + chroma[2][2] * ir) & 0xFF,
+                ia,
+            ]
+            current = [0, 0, 0, 0]
+            for j in range(4):
+                if average:
+                    predicted = ((p[j] + u[j] + 1) >> 1) & 0xFF
+                else:
+                    predicted = _tlg6_med(p[j], u[j], up[j])
+                current[j] = (predicted + delta[j]) & 0xFF
+            image[(curline + x) * 4:(curline + x) * 4 + 4] = bytes(current)
+            up = u
+            p = current
+
+
+def decode_tlg6(content):
+    if content.startswith(TLG0):
+        if len(content) < 15:
+            raise ValueError("TLG0 wrapper is truncated.")
+        content = content[15:]
+    if not content.startswith(TLG6) or len(content) < 27:
+        raise ValueError("TLG6 header was not found.")
+
+    colors = content[11]
+    if colors not in (1, 3, 4):
+        raise ValueError("Unsupported TLG6 color count: {}".format(colors))
+    if content[12] != 0:
+        raise ValueError("Unsupported TLG6 data flag: {}".format(content[12]))
+    if content[13] != 0:
+        raise ValueError("Unsupported TLG6 color type: {}".format(content[13]))
+    if content[14] != 0:
+        raise ValueError("External TLG6 golomb table is not supported.")
+    width, height, max_bit_length = struct.unpack_from("<III", content, 15)
+    if not width or not height or width * height > MAX_TLG_PIXELS:
+        raise ValueError("Unsupported TLG6 dimensions.")
+
+    x_block_count = (width - 1) // TLG6_BLOCK_SIZE + 1
+    y_block_count = (height - 1) // TLG6_BLOCK_SIZE + 1
+    position = 27
+    if position + 4 > len(content):
+        raise ValueError("TLG6 filter type header is truncated.")
+    filter_size = struct.unpack_from("<I", content, position)[0]
+    position += 4
+    if position + filter_size > len(content):
+        raise ValueError("TLG6 filter type block is truncated.")
+    filter_types = lzss_decompress(_tlg6_filter_types_context(),
+                                   content[position:position + filter_size],
+                                   x_block_count * y_block_count)
+    position += filter_size
+
+    initialp = (0, 0, 0, 255) if colors == 3 else (0, 0, 0, 0)
+    image = bytearray(width * height * 4)
+    for y in range(0, height, TLG6_BLOCK_SIZE):
+        ylim = min(y + TLG6_BLOCK_SIZE, height)
+        bheight = ylim - y
+        pixel_count = bheight * width
+        pixelbuf = bytearray(pixel_count * 4)
+        for c in range(colors):
+            if position + 4 > len(content):
+                raise ValueError("TLG6 block header is truncated.")
+            bit_length = struct.unpack_from("<I", content, position)[0]
+            position += 4
+            method = (bit_length >> 30) & 3
+            bit_length &= 0x3FFFFFFF
+            if method != 0:
+                raise ValueError("Unsupported TLG6 entropy coding method: {}".format(method))
+            byte_length = (bit_length + 7) // 8
+            if position + byte_length > len(content):
+                raise ValueError("TLG6 block is truncated.")
+            values = _tlg6_decode_golomb_channel(content[position:position + byte_length], pixel_count)
+            position += byte_length
+            for i in range(pixel_count):
+                pixelbuf[i * 4 + c] = values[i]
+
+        ft_row = (y // TLG6_BLOCK_SIZE) * x_block_count
+        skipblockbytes = bheight * TLG6_BLOCK_SIZE
+        for yy in range(y, ylim):
+            prevline = (yy - 1) * width if yy else None
+            curline = yy * width
+            _tlg6_decode_line(image, width, prevline, curline, yy, y, ylim, bheight,
+                              filter_types, ft_row, skipblockbytes, pixelbuf,
+                              initialp, colors)
+
+    result = bytearray(width * height * 4)
+    for i in range(width * height):
+        blue, green, red, alpha = image[i * 4:i * 4 + 4]
+        if colors == 1:
+            result[i * 4:i * 4 + 4] = bytes((blue, blue, blue, 255))
+        elif colors == 3:
+            result[i * 4:i * 4 + 4] = bytes((red, green, blue, 255))
+        else:
+            result[i * 4:i * 4 + 4] = bytes((red, green, blue, alpha))
+    return Image.frombytes("RGBA", (width, height), bytes(result))
+
+
 def save_tlg_preview(content, destination):
     raw = bytes(content)
     wrapped = raw[15:] if raw.startswith(TLG0) and len(raw) >= 15 else raw
     if wrapped.startswith(TLG6):
-        note = os.path.splitext(destination)[0] + ".preview-note.txt"
         try:
-            with open(note, "w", encoding="utf-8") as output:
-                output.write("TLG6 image was extracted as the original .tlg file.\n")
-                output.write("Built-in PNG preview conversion currently supports TLG5 only.\n")
-        except Exception:
-            pass
-        print("WARN:{}: TLG6 preview conversion is not supported yet; original TLG was kept.".format(os.path.basename(destination)))
-        return 0, 0
+            image = decode_tlg6(raw)
+        except ValueError as error:
+            note = os.path.splitext(destination)[0] + ".preview-note.txt"
+            try:
+                with open(note, "w", encoding="utf-8") as output:
+                    output.write("TLG6 image was extracted as the original .tlg file.\n")
+                    output.write("Built-in PNG preview conversion failed for this TLG6 image: {}.\n".format(error))
+            except Exception:
+                pass
+            print("WARN:{}: TLG6 preview conversion failed ({}); original TLG was kept.".format(os.path.basename(destination), error))
+            return 0, 0
+        preview = os.path.splitext(destination)[0] + ".png"
+        preview, renamed = unique_path(preview)
+        try:
+            image.save(preview, "PNG")
+        finally:
+            image.close()
+        return os.path.getsize(preview), int(renamed)
     if not wrapped.startswith(TLG5):
         return 0, 0
     preview = os.path.splitext(destination)[0] + ".png"

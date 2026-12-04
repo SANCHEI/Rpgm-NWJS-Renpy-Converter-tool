@@ -173,6 +173,52 @@ def decode_fioq(data):
     return width, height, bytes(pixels), 12 + encoded_size
 
 
+def classify_texture_magic(header):
+    if header[:8] == PNG_SIGNATURE:
+        return "png"
+    if header[:4] == b"fioq":
+        return "fioq"
+    if header[:4] == b"2zoq":
+        return "2zoq"
+    return ""
+
+
+def read_file_header(source):
+    try:
+        with open(source, "rb") as stream:
+            return stream.read(8)
+    except Exception:
+        return b""
+
+
+def external_texture_path(output_path, game_path, source, extension):
+    relative = os.path.relpath(source, game_path)
+    stem = os.path.splitext(relative)[0] or relative
+    return safe_output_path(output_path, os.path.join("external", stem + extension))
+
+
+def write_external_page(output_path, game_path, source, image, raw_extension=None, raw_data=None):
+    png_path = external_texture_path(output_path, game_path, source, ".png")
+    png_path, was_renamed = unique_path(png_path)
+    os.makedirs(os.path.dirname(png_path), exist_ok=True)
+    try:
+        image.save(png_path, "PNG")
+    finally:
+        image.close()
+    byte_count = os.path.getsize(png_path)
+    renamed = int(was_renamed)
+    count = 1
+    if raw_extension and raw_data:
+        raw_path = external_texture_path(output_path, game_path, source, raw_extension)
+        raw_path, raw_renamed = unique_path(raw_path)
+        with open(raw_path, "wb") as output:
+            output.write(raw_data)
+        byte_count += len(raw_data)
+        renamed += int(raw_renamed)
+        count += 1
+    return byte_count, renamed, count
+
+
 def decode_bz2qoi(data):
     if len(data) < 14 or data[:4] != b"2zoq":
         raise ValueError("GameMaker BZ2QOI header was not found.")
@@ -260,6 +306,11 @@ def extract_textures(source, output_path):
     return extracted, byte_count, renamed, skipped
 
 
+def is_gamemaker_container(name):
+    lowered = name.lower()
+    return lowered == "data.win" or lowered.startswith("audiogroup") and lowered.endswith(".dat")
+
+
 def copy_external_images(game_path, output_path):
     if os.path.isfile(game_path):
         return 0, 0, 0, 0
@@ -273,19 +324,76 @@ def copy_external_images(game_path, output_path):
         ]
         for name in files:
             source = os.path.join(root, name)
-            if os.path.splitext(name)[1].lower() not in IMAGE_EXTENSIONS:
+            extension = os.path.splitext(name)[1].lower()
+            # data.win / audiogroup*.dat containers are handled by
+            # extract_textures; never sniff them again as external pages.
+            if is_gamemaker_container(name):
                 continue
             try:
-                relative = os.path.relpath(source, game_path)
-                destination = safe_output_path(output_path, os.path.join("external", relative))
-                destination, was_renamed = unique_path(destination)
-                os.makedirs(os.path.dirname(destination), exist_ok=True)
-                shutil.copy2(source, destination)
-                extracted += 1
-                byte_count += os.path.getsize(destination)
-                renamed += int(was_renamed)
-            except Exception:
+                kind = classify_texture_magic(read_file_header(source))
+                if kind == "fioq" or kind == "2zoq":
+                    # External texture page stored with a wrong/missing
+                    # extension: the file is a QOI/BZ2QOI container, not an
+                    # image, so decode it instead of copying it verbatim.
+                    if os.path.getsize(source) > MAX_TEXTURE_BYTES:
+                        raise ValueError("External texture page is too large.")
+                    with open(source, "rb") as stream:
+                        data = stream.read()
+                    if kind == "fioq":
+                        width, height, pixels, length = decode_fioq(data)
+                        raw_data = data[:length]
+                        raw_extension = ".qoi"
+                    else:
+                        width, height, pixels, length = decode_bz2qoi(data)
+                        raw_data = data
+                        raw_extension = ".bz2qoi"
+                    saved, collisions, count = write_external_page(
+                        output_path, game_path, source,
+                        Image.frombytes("RGBA", (width, height), pixels),
+                        raw_extension, raw_data
+                    )
+                    extracted += count
+                    byte_count += saved
+                    renamed += collisions
+                elif kind == "png":
+                    if os.path.getsize(source) > MAX_TEXTURE_BYTES:
+                        raise ValueError("External texture page is too large.")
+                    with open(source, "rb") as stream:
+                        data = stream.read()
+                    length = png_size(data, 0)
+                    destination = external_texture_path(output_path, game_path, source, ".png")
+                    if not length:
+                        # Not a decodable PNG: fall back to the plain copy
+                        # below so ordinary images keep their old behavior.
+                        destination = None
+                    if destination is not None:
+                        destination, was_renamed = unique_path(destination)
+                        os.makedirs(os.path.dirname(destination), exist_ok=True)
+                        with open(destination, "wb") as output:
+                            output.write(data[:length])
+                        extracted += 1
+                        byte_count += length
+                        renamed += int(was_renamed)
+                    elif extension in IMAGE_EXTENSIONS:
+                        destination = safe_output_path(output_path, os.path.join("external", os.path.relpath(source, game_path)))
+                        destination, was_renamed = unique_path(destination)
+                        os.makedirs(os.path.dirname(destination), exist_ok=True)
+                        shutil.copy2(source, destination)
+                        extracted += 1
+                        byte_count += os.path.getsize(destination)
+                        renamed += int(was_renamed)
+                elif extension in IMAGE_EXTENSIONS:
+                    relative = os.path.relpath(source, game_path)
+                    destination = safe_output_path(output_path, os.path.join("external", relative))
+                    destination, was_renamed = unique_path(destination)
+                    os.makedirs(os.path.dirname(destination), exist_ok=True)
+                    shutil.copy2(source, destination)
+                    extracted += 1
+                    byte_count += os.path.getsize(destination)
+                    renamed += int(was_renamed)
+            except Exception as error:
                 skipped += 1
+                print("WARN:{}: {}".format(name, error))
     return extracted, byte_count, renamed, skipped
 
 
@@ -320,8 +428,8 @@ def main():
     renamed += external[2]
     skipped += external[3]
     print("SKIPPED:{}".format(skipped))
-    print("RESULT:{}:{}:{}:{}".format(extracted, byte_count, errors, renamed))
-    return 0 if files else 1
+    print("RESULT:{}:{}:{}:{}:{}".format(extracted, byte_count, errors, renamed, skipped))
+    return 0 if errors == 0 else 1
 
 
 if __name__ == "__main__":

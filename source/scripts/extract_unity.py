@@ -368,11 +368,247 @@ def is_likely_text_bytes(data):
     return printable >= max(1, int(len(sample) * 0.90))
 
 
+def detect_structured_text_extension(data):
+    if not data:
+        return ""
+    sample = data[:262144]
+    if sample.startswith(b"\xef\xbb\xbf"):
+        sample = sample[3:]
+    try:
+        text = sample.decode("utf-8")
+    except Exception:
+        return ""
+    stripped = text.lstrip()
+    if not stripped:
+        return ""
+    if stripped[0] in "{[":
+        candidates = [text]
+        if len(data) > len(sample):
+            try:
+                candidates.append(data.decode("utf-8-sig", "ignore"))
+            except Exception:
+                pass
+        for candidate in candidates:
+            try:
+                json.loads(candidate)
+                return ".json"
+            except Exception:
+                continue
+    if stripped[0] == "<":
+        head = stripped[:256].lower()
+        if "<!doctype html" in head or "<html" in head:
+            return ".html"
+        return ".xml"
+    lines = stripped.splitlines()
+    if len(lines) < 3:
+        return ""
+    for delimiter, extension in ((",", ".csv"), (";", ".csv"), (chr(9), ".tsv")):
+        counts = [line.count(delimiter) for line in lines[:16]]
+        if min(counts) >= 1 and max(counts) == min(counts):
+            return extension
+    return ""
+
+
 def text_asset_extension(name, data):
     original_ext = os.path.splitext(str(name or ""))[1].lower()
     if original_ext in TEXT_EXTENSIONS and original_ext != ".bytes":
         return original_ext
-    return ".txt" if is_likely_text_bytes(data) else ".bytes"
+    if is_likely_text_bytes(data):
+        sniffed = detect_structured_text_extension(data)
+        if sniffed:
+            return sniffed
+        return ".txt"
+    return ".bytes"
+
+
+def sprite_render_data(data):
+    return safe_getattr(data, "m_RD") or safe_getattr(data, "rd")
+
+
+def sprite_texture_path_id(data):
+    render = sprite_render_data(data)
+    texture = safe_getattr(render, "texture") if render else None
+    if texture is None:
+        return None
+    for attr in ("path_id", "m_PathID"):
+        value = safe_getattr(texture, attr)
+        if value is not None:
+            return value
+    return None
+
+
+def sprite_texture_rect(data):
+    render = sprite_render_data(data)
+    rect = safe_getattr(render, "textureRect") if render else None
+    if rect is None:
+        return None
+    fields = {}
+    for key, attrs in (
+        ("x", ("x", "m_X")),
+        ("y", ("y", "m_Y")),
+        ("width", ("width", "m_Width")),
+        ("height", ("height", "m_Height")),
+    ):
+        value = None
+        for attr in attrs:
+            value = safe_getattr(rect, attr)
+            if value is not None:
+                break
+        if value is None:
+            return None
+        fields[key] = float(value)
+    if fields["width"] <= 0 or fields["height"] <= 0:
+        return None
+    return fields
+
+
+def collect_sprite_map(env):
+    """Map texture path_id -> sprite rects so atlas textures get a manifest and preview."""
+    mapping = {}
+    if not MODE_TEXTURES:
+        return mapping
+    try:
+        objects = list(env.objects)
+    except Exception:
+        return mapping
+    for obj in objects:
+        try:
+            if obj.type.name != "Sprite":
+                continue
+            data = obj.read()
+        except Exception:
+            continue
+        texture_path_id = sprite_texture_path_id(data)
+        rect = sprite_texture_rect(data)
+        if texture_path_id is None or rect is None:
+            continue
+        name = getattr(data, "name", None) or getattr(data, "m_Name", None) or ""
+        mapping.setdefault(texture_path_id, []).append({"name": str(name), "rect": rect})
+    return mapping
+
+
+def build_atlas_manifest(atlas_name, size, sprites):
+    return {
+        "atlas": str(atlas_name or ""),
+        "size": {"width": int(size[0]), "height": int(size[1])},
+        "coordinateSpace": "Unity texture space; rect.y is measured from the bottom edge",
+        "sprites": sorted(
+            ({"name": sprite["name"], "rect": dict(sprite["rect"])} for sprite in sprites),
+            key=lambda item: item["name"],
+        ),
+    }
+
+
+def annotate_atlas_preview(image, sprites):
+    from PIL import ImageDraw
+    preview = image.convert("RGBA")
+    draw = ImageDraw.Draw(preview)
+    height = preview.height
+    for sprite in sprites:
+        rect = sprite["rect"]
+        left = rect["x"]
+        top = height - rect["y"] - rect["height"]
+        draw.rectangle(
+            [left, top, left + rect["width"] - 1, top + rect["height"] - 1],
+            outline=(255, 0, 255, 255),
+            width=2,
+        )
+    return preview
+
+
+def object_path_id(obj):
+    for attr in ("path_id", "m_PathID"):
+        value = safe_getattr(obj, attr)
+        if value is not None:
+            return value
+    return None
+
+
+def sprite_texture_name(data):
+    render = sprite_render_data(data)
+    texture = safe_getattr(render, "texture") if render else None
+    if texture is None:
+        return None
+    reader = safe_getattr(texture, "read")
+    if callable(reader):
+        try:
+            texture_data = reader()
+            return safe_getattr(texture_data, "name") or safe_getattr(texture_data, "m_Name") or None
+        except Exception:
+            return None
+    return None
+
+
+def collect_sprite_name_map(env):
+    """Cross-bundle sprite hints keyed by the referenced texture's name."""
+    mapping = {}
+    if not MODE_TEXTURES:
+        return mapping
+    try:
+        objects = list(env.objects)
+    except Exception:
+        return mapping
+    for obj in objects:
+        try:
+            if obj.type.name != "Sprite":
+                continue
+            data = obj.read()
+        except Exception:
+            continue
+        rect = sprite_texture_rect(data)
+        texture_name = sprite_texture_name(data)
+        if rect is None or not texture_name:
+            continue
+        sprite_name = getattr(data, "name", None) or getattr(data, "m_Name", None) or ""
+        mapping.setdefault(str(texture_name), []).append({"name": str(sprite_name), "rect": rect})
+    return mapping
+
+
+GLOBAL_SPRITE_HINTS = {}
+
+
+def merge_sprite_hints(mapping):
+    for texture_name, sprites in mapping.items():
+        bucket = GLOBAL_SPRITE_HINTS.setdefault(texture_name, {})
+        for sprite in sprites:
+            rect = sprite["rect"]
+            key = (
+                sprite["name"],
+                round(rect["x"], 2),
+                round(rect["y"], 2),
+                round(rect["width"], 2),
+                round(rect["height"], 2),
+            )
+            bucket.setdefault(key, sprite)
+
+
+def prime_global_sprite_hints(archives):
+    """Collect sprite rects across all bundles so atlases whose sprites live in
+    another bundle still get a manifest. Costs one extra bundle load per file,
+    so it is skipped for dry runs and for very large archive sets."""
+    if not MODE_TEXTURES or DRY_RUN:
+        return
+    if len(archives) < 2 or len(archives) > 512:
+        return
+    for path in archives:
+        try:
+            env, _ = load_unity_environment(path)
+        except Exception:
+            continue
+        try:
+            merge_sprite_hints(collect_sprite_name_map(env))
+        except Exception:
+            continue
+        env = None
+
+
+def rect_fits_texture(rect, size):
+    return (
+        rect["x"] >= -0.5
+        and rect["y"] >= -0.5
+        and rect["x"] + rect["width"] <= size[0] + 0.5
+        and rect["y"] + rect["height"] <= size[1] + 0.5
+    )
 
 
 def find_embedded_unity_bundle_offset(file_path):
@@ -433,6 +669,8 @@ def extract_archive(file_path, dry_run=False):
     type_counts = Counter()
     exported_type_counts = Counter()
     skip_reason_counts = Counter()
+    atlas_manifests = 0
+    atlas_previews = 0
     pending_saves = []
     save_pool = ThreadPoolExecutor(max_workers=SAVE_WORKERS) if (MODE_TEXTURES or MODE_VIDEOS or MODE_AUDIOS) else None
 
@@ -456,6 +694,7 @@ def extract_archive(file_path, dry_run=False):
         except Exception:
             object_count = 0
         output_dir = archive_output_dir(file_path)
+        sprite_map = collect_sprite_map(env)
 
         for index, obj in enumerate(env.objects):
             obj_type = obj.type.name
@@ -475,6 +714,9 @@ def extract_archive(file_path, dry_run=False):
 
             if dry_run:
                 exported_type_counts[obj_type] += 1
+                if obj_type == "Texture2D" and object_path_id(obj) in sprite_map:
+                    atlas_manifests += 1
+                    atlas_previews += 1
                 continue
 
             try:
@@ -494,6 +736,27 @@ def extract_archive(file_path, dry_run=False):
                         )
                         drain_saves()
                         exported_type_counts[obj_type] += 1
+                        if obj_type == "Texture2D":
+                            sprites = sprite_map.get(object_path_id(obj)) or []
+                            if not sprites and GLOBAL_SPRITE_HINTS:
+                                hints = GLOBAL_SPRITE_HINTS.get(str(name)) or []
+                                if hints:
+                                    sprites = [
+                                        hint for hint in hints
+                                        if rect_fits_texture(hint["rect"], image.size)
+                                    ]
+                            if sprites:
+                                atlas_base = os.path.join(output_dir, safe_component(name, "atlas_{0}".format(index)))
+                                manifest_bytes = json.dumps(
+                                    build_atlas_manifest(name, image.size, sprites),
+                                    ensure_ascii=False,
+                                    indent=2,
+                                ).encode("utf-8")
+                                pending_saves.append(save_pool.submit(save_bytes, atlas_base + ".atlas.json", manifest_bytes))
+                                pending_saves.append(save_pool.submit(save_image, atlas_base + ".atlas.preview.png", annotate_atlas_preview(image, sprites)))
+                                atlas_manifests += 1
+                                atlas_previews += 1
+                                drain_saves()
                     else:
                         skipped += 1
                         skip_reason_counts["supported {0} object had no readable image payload".format(obj_type)] += 1
@@ -627,6 +890,8 @@ def extract_archive(file_path, dry_run=False):
         "types": dict(type_counts),
         "exported_types": dict(exported_type_counts),
         "skip_reasons": dict(skip_reason_counts),
+        "atlas_manifests": atlas_manifests,
+        "atlas_previews": atlas_previews,
     }
 
 
@@ -792,6 +1057,7 @@ def main():
     archive_results = []
 
     log("PHASE:archives")
+    prime_global_sprite_hints(archives)
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
         futures = [executor.submit(extract_archive, path, DRY_RUN) for path in archives]
         for future in as_completed(futures):

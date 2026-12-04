@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.5.8 - Unreleased
+- New GPU texture decoder backend: carved `.dds`, `.ktx`, `.ktx2`, `.pvr`, `.pkm` and `.astc` containers now convert to viewable `.png` files (DDS uncompressed/DXT/BC1-BC7 via DX10, KTX1/KTX2, PVRTC1, ETC1/ETC2, raw ASTC) right after signature recovery, including the Android APK carve path. CRN/CRND, BC6H float and PVRTC-II stay as original files with a warning.
+- GameMaker external texture pages: loose numbered/extensionless pages that are actually QOI/BZ2QOI containers are now sniffed by magic and converted to PNG with a raw companion saved; valid PNGs hidden behind wrong extensions are recovered as `.png`. The extractor protocol now reports the standard 5-field result.
+- New KiriKiri TLG6 preview conversion: TLG6 images inside XP3 archives now get a real adjacent `.png` preview (full Golomb/GOA decoding for grayscale, BGR and BGRA streams) instead of a preview note; broken TLG6 payloads keep the note and a WARN while the original file stays untouched.
+- Unity TextAssets are now classified by content when the original name has no usable extension: JSON, CSV/TSV, HTML, XML, TXT or `.bytes` instead of a generic `.txt` (both the main extractor and Unity Text Lab).
+- Unity sprite atlases now ship with a `<texture>.atlas.json` manifest listing every sprite rect from the same bundle, plus an annotated `<texture>.atlas.preview.png` with the sprite rectangles drawn over the atlas image. Both counters appear in the Unity diagnostics, and dry-run previews now count the atlases that would be written.
+- Unity atlases whose sprites live in a different bundle (shared assets) now still get a manifest and preview: sprite rects are collected across all bundles before extraction and matched by texture name (with a rect-fits-texture sanity check).
+- New GitHub Actions python-tests job: installs the patched pyuepak/UnityPy runtime and runs the Python engine-script tests on every PR, plus a shared-helper drift check that fails when `extract_unity.py` and `unity_text_lab.py` helpers drift apart.
+- New `tests/run_cs_tests.ps1`: compiles the C# unit-test suite (141 tests) with the Roslyn compiler and runs it; wired into the PR-check workflow next to the fixture tests.
+
 ## 2.5.7 - 2026-10-19
 - Извлечение скрытых медиа (.png_/.jpg_/.ogg_) из Electron-игр: файлы с зашифрованным форматом RPG Maker MV/MZ (сигнатура RPGMV) дешифруются с ключом из System.json и сохраняются как читаемые .png/.jpg/.ogg.
 - Исправлено ложное определение как WOLF RPG на Chromium-обёртках (Electron/NWJS с resources/app.asar определяется верно).

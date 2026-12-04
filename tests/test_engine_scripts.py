@@ -10,6 +10,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import types
 import zlib
 
 from PIL import Image
@@ -317,6 +318,142 @@ def assert_unreal_partial_extraction(temp):
     assert "sample/protected.uasset\tno local oo2core decoder" in manifest.read_text(encoding="utf-8")
 
 
+def load_extract_unity():
+    scripts_dir = ROOT / "source" / "scripts"
+    if str(scripts_dir) not in sys.path:
+        sys.path.insert(0, str(scripts_dir))
+    if "UnityPy" not in sys.modules:
+        try:
+            import UnityPy  # noqa: F401
+        except ImportError:
+            stub = types.ModuleType("UnityPy")
+            stub.load = lambda *args, **kwargs: None
+            sys.modules["UnityPy"] = stub
+    return load_script("extract_unity.py")
+
+
+def assert_unity_text_asset_and_atlas_helpers(temp):
+    module = load_extract_unity()
+    newline = chr(10).encode("utf-8")
+    tab = bytes([9])
+
+    assert module.text_asset_extension("", b'{"name": "ok"}') == ".json"
+    assert module.text_asset_extension("", b"[" + newline + b'  {"id": 1}' + newline + b"]") == ".json"
+    assert module.text_asset_extension("", b"a,b,c" + newline + b"1,2,3" + newline + b"4,5,6" + newline) == ".csv"
+    assert module.text_asset_extension("", b"a;b;c" + newline + b"1;2;3" + newline + b"4;5;6" + newline) == ".csv"
+    assert module.text_asset_extension("", b"a" + tab + b"b" + newline + b"1" + tab + b"2" + newline + b"3" + tab + b"4" + newline) == ".tsv"
+    assert module.text_asset_extension("", b"plain story text" + newline + b"second line" + newline) == ".txt"
+    assert module.text_asset_extension("", b"<!doctype html><html><body>x</body></html>") == ".html"
+    assert module.text_asset_extension("", b"<root><a>1</a></root>") == ".xml"
+    assert module.text_asset_extension("", bytes([0, 1, 2]) + b"binary") == ".bytes"
+    assert module.text_asset_extension("notes.txt", b'{"json": 1}') == ".txt"
+    assert module.text_asset_extension("data.json", b'{"json": 1}') == ".json"
+
+    atlas_image = Image.new("RGBA", (64, 48), (0, 0, 0, 0))
+    sprites = [
+        {"name": "heart", "rect": {"x": 0.0, "y": 32.0, "width": 16.0, "height": 16.0}},
+        {"name": "star", "rect": {"x": 20.0, "y": 0.0, "width": 12.0, "height": 12.0}},
+    ]
+    manifest = module.build_atlas_manifest("ui", atlas_image.size, sprites)
+    assert manifest["atlas"] == "ui"
+    assert manifest["size"] == {"width": 64, "height": 48}
+    assert [item["name"] for item in manifest["sprites"]] == ["heart", "star"]
+    assert manifest["sprites"][0]["rect"] == {"x": 0.0, "y": 32.0, "width": 16.0, "height": 16.0}
+    assert "bottom" in manifest["coordinateSpace"]
+
+    preview = module.annotate_atlas_preview(atlas_image, sprites)
+    assert preview.size == (64, 48)
+    assert preview.getpixel((0, 0)) == (255, 0, 255, 255)
+    assert preview.getpixel((15, 15)) == (255, 0, 255, 255)
+    assert preview.getpixel((8, 8)) == (0, 0, 0, 0)
+    assert preview.getpixel((20, 36)) == (255, 0, 255, 255)
+
+    class FakeRect:
+        def __init__(self, x, y, width, height):
+            self.x = x
+            self.y = y
+            self.width = width
+            self.height = height
+
+    class FakeTexture:
+        def __init__(self, path_id):
+            self.path_id = path_id
+
+    class FakeRender:
+        def __init__(self, path_id, rect):
+            self.texture = FakeTexture(path_id)
+            self.textureRect = rect
+
+    class FakeSpriteData:
+        def __init__(self, name, path_id, rect):
+            self.name = name
+            self.m_RD = FakeRender(path_id, rect)
+
+    class FakeType:
+        def __init__(self, name):
+            self.name = name
+
+    class FakeObject:
+        def __init__(self, type_name, data):
+            self.type = FakeType(type_name)
+            self._data = data
+
+        def read(self):
+            return self._data
+
+    class FakeEnv:
+        def __init__(self, objects):
+            self.objects = objects
+
+    env = FakeEnv([
+        FakeObject("Sprite", FakeSpriteData("heart", 7, FakeRect(0, 32, 16, 16))),
+        FakeObject("Sprite", FakeSpriteData("star", 7, FakeRect(20, 0, 12, 12))),
+        FakeObject("Texture2D", FakeSpriteData("ui", 8, FakeRect(0, 0, 64, 48))),
+    ])
+    mapping = module.collect_sprite_map(env)
+    assert list(mapping) == [7]
+    assert sorted(item["name"] for item in mapping[7]) == ["heart", "star"]
+    assert mapping[7][0]["rect"] == {"x": 0.0, "y": 32.0, "width": 16.0, "height": 16.0}
+
+    class FakeTextureData:
+        def __init__(self, name):
+            self.name = name
+
+    class FakePPtr:
+        def __init__(self, data):
+            self._data = data
+
+        def read(self):
+            return self._data
+
+    class FakeRender2:
+        def __init__(self, texture_name, rect):
+            self.texture = FakePPtr(FakeTextureData(texture_name))
+            self.textureRect = rect
+
+    class FakeSprite2:
+        def __init__(self, name, texture_name, rect):
+            self.name = name
+            self.m_RD = FakeRender2(texture_name, rect)
+
+    env2 = FakeEnv([
+        FakeObject("Sprite", FakeSprite2("heart", "ui", FakeRect(0, 32, 16, 16))),
+        FakeObject("Sprite", FakeSprite2("star", "ui", FakeRect(20, 0, 12, 12))),
+        FakeObject("Sprite", FakeSprite2("bad", "other", FakeRect(500, 500, 8, 8))),
+    ])
+    name_map = module.collect_sprite_name_map(env2)
+    assert sorted(name_map) == ["other", "ui"]
+    module.GLOBAL_SPRITE_HINTS.clear()
+    module.merge_sprite_hints(name_map)
+    hints = list(module.GLOBAL_SPRITE_HINTS["ui"].values())
+    assert sorted(hint["name"] for hint in hints) == ["heart", "star"]
+    assert module.rect_fits_texture(hints[0]["rect"], (64, 48))
+    other_hints = list(module.GLOBAL_SPRITE_HINTS["other"].values())
+    assert not module.rect_fits_texture(other_hints[0]["rect"], (64, 48))
+    assert module.merge_sprite_hints(name_map) is None
+    assert len(module.GLOBAL_SPRITE_HINTS["ui"]) == 2
+
+
 def build_unreal(path, data):
     pak = PakFile()
     pak.add_file("sample/hello.txt", data)
@@ -407,6 +544,9 @@ def main():
 
         assert_unreal_partial_extraction(temp)
         print("unreal-partial=ok")
+
+        assert_unity_text_asset_and_atlas_helpers(temp)
+        print("unity-text-atlas=ok")
 
         fallback_environment = os.environ.copy()
         fallback_environment["GAME_PATH"] = str(temp / "no-local-oodle")

@@ -215,11 +215,57 @@ def is_likely_text_bytes(data):
     return printable >= max(1, int(len(sample) * 0.90))
 
 
+def detect_structured_text_extension(data):
+    if not data:
+        return ""
+    sample = data[:262144]
+    if sample.startswith(b"\xef\xbb\xbf"):
+        sample = sample[3:]
+    try:
+        text = sample.decode("utf-8")
+    except Exception:
+        return ""
+    stripped = text.lstrip()
+    if not stripped:
+        return ""
+    if stripped[0] in "{[":
+        candidates = [text]
+        if len(data) > len(sample):
+            try:
+                candidates.append(data.decode("utf-8-sig", "ignore"))
+            except Exception:
+                pass
+        for candidate in candidates:
+            try:
+                json.loads(candidate)
+                return ".json"
+            except Exception:
+                continue
+    if stripped[0] == "<":
+        head = stripped[:256].lower()
+        if "<!doctype html" in head or "<html" in head:
+            return ".html"
+        return ".xml"
+    lines = stripped.splitlines()
+    if len(lines) < 3:
+        return ""
+    for delimiter, extension in ((",", ".csv"), (";", ".csv"), (chr(9), ".tsv")):
+        counts = [line.count(delimiter) for line in lines[:16]]
+        if min(counts) >= 1 and max(counts) == min(counts):
+            return extension
+    return ""
+
+
 def text_asset_extension(name, data):
     original_ext = os.path.splitext(str(name or ""))[1].lower()
     if original_ext in TEXT_EXTENSIONS and original_ext != ".bytes":
         return original_ext
-    return ".txt" if is_likely_text_bytes(data) else ".bytes"
+    if is_likely_text_bytes(data):
+        sniffed = detect_structured_text_extension(data)
+        if sniffed:
+            return sniffed
+        return ".txt"
+    return ".bytes"
 
 
 def has_text_hint(value, hints=TEXT_PATH_HINTS):

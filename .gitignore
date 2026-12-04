@@ -16,3 +16,6 @@ __pycache__/
 .vs/
 TestResults/
 release/
+graphify-out/
+!!!unren/
+itch/*.mp4

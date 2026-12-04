@@ -52,6 +52,8 @@ def build_payload(mode, include_bundles, archives, direct_files, archive_results
     object_types = _counter_from_results(archive_results, "types")
     exported_types = _counter_from_results(archive_results, "exported_types")
     skip_reasons = _counter_from_results(archive_results, "skip_reasons")
+    atlas_manifests = sum(item.get("atlas_manifests", 0) for item in archive_results)
+    atlas_previews = sum(item.get("atlas_previews", 0) for item in archive_results)
     largest = sorted([item for item in archives if os.path.isfile(item)], key=lambda item: os.path.getsize(item), reverse=True)[:8]
 
     zero_rows = []
@@ -86,6 +88,8 @@ def build_payload(mode, include_bundles, archives, direct_files, archive_results
         "archives_with_errors": len(error_archives),
         "embedded_unityfs_offsets_recovered": embedded_offset_count,
         "skipped_unity_objects": sum(item.get("skipped", 0) for item in archive_results),
+        "atlas_manifests": atlas_manifests,
+        "atlas_previews": atlas_previews,
         "warnings_emitted": warning_count,
         "addressables_catalog_labels": len(addressable_labels or {}),
         "object_types": [
@@ -129,6 +133,8 @@ def write_diagnostics(output_path, payload):
         output.write("Archives with errors: {0}\n".format(payload.get("archives_with_errors", 0)))
         output.write("Embedded UnityFS offsets recovered: {0}\n".format(payload.get("embedded_unityfs_offsets_recovered", 0)))
         output.write("Skipped Unity objects: {0}\n".format(payload.get("skipped_unity_objects", 0)))
+        output.write("Atlas manifests: {0}\n".format(payload.get("atlas_manifests", 0)))
+        output.write("Atlas previews: {0}\n".format(payload.get("atlas_previews", 0)))
         output.write("Warnings emitted: {0}\n".format(payload.get("warnings_emitted", 0)))
         if payload.get("addressables_catalog_labels"):
             output.write("Addressables catalog labels: {0}\n".format(payload.get("addressables_catalog_labels")))
