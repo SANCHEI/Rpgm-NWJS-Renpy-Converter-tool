@@ -43,9 +43,9 @@ https://github.com/SANCHEI/Rpgm-NWJS-Renpy-Converter-tool
 
 The Windows build is unsigned, so SmartScreen or Defender may show a warning until the app gains reputation. This does not automatically mean the file is malicious; verify the SHA-256 below if needed.
 
-SHA-256 for v2.5.8 (GitHub release build):
+SHA-256 for v2.5.9 (GitHub release build):
 
-`0707F158DD08FA4363E2EA85F0D5484BD7045B382708A8A0E75D2B693974EBD0`
+`520A76F2A3390476569239E2E40BFC15818E7EE390EED2890326A27769AC6F21`
 
 ## Support Development
 
