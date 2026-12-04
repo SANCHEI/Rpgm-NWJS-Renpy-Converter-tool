@@ -7,19 +7,20 @@
 - Assets: `GameAssetTool-v2.5.8.exe`, `SHA256.txt`, `GameAssetTool-tools-experimental-v2.5.0.zip`.
 - SHA-256 (GitHub release build): `0707F158DD08FA4363E2EA85F0D5484BD7045B382708A8A0E75D2B693974EBD0`
 
-## Local build for the itch upload (not yet run)
+## Local build for the itch upload (done, 2026-12-04)
 
-- Run `powershell -ExecutionPolicy Bypass -File build_release.ps1` (builds the full EXE with the portable runtime and runs the release inspector).
-- Output: `release/GameAssetTool-v2.5.8.exe`.
+- `powershell -ExecutionPolicy Bypass -File build_release.ps1` — release checks passed.
+- Output: `release/GameAssetTool-v2.5.8.exe` (17.7 MB).
+- SHA-256 (this local build): `95DC395070A525EEB26AEC6FE4FC0B5DCC2D0A129A0DBF3DDEF80F19ADA21990`
 - Builds are not bit-reproducible: re-check the local hash immediately before uploading.
 
 ## Upload (manual: needs your itch.io login, cannot be automated without an API key)
 
-- File: `release/GameAssetTool-v2.5.8.exe` (build first)
+- File: `release/GameAssetTool-v2.5.8.exe` (ready)
 - Display name: `Game Asset Tool v2.5.8 - Windows x64`
 - Platform: Windows
 - Architecture: x64
-- SHA-256 (this local build): `(fill in after build_release.ps1)`
+- SHA-256 (this local build): `95DC395070A525EEB26AEC6FE4FC0B5DCC2D0A129A0DBF3DDEF80F19ADA21990`
 - SHA-256 (GitHub release build): `0707F158DD08FA4363E2EA85F0D5484BD7045B382708A8A0E75D2B693974EBD0`
 
 ## Patch Log (suggested devlog text)
