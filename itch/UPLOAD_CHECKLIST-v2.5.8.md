@@ -1,10 +1,17 @@
 # itch.io Upload Checklist - v2.5.8
 
-## Build first (not yet run)
+## GitHub release build (done, 2026-12-04)
 
-- Run `powershell -ExecutionPolicy Bypass -File build_release.ps1` (stamps 2.5.8, builds the full EXE with the portable runtime and runs the release inspector).
+- Tag `v2.5.8` built by the `Build Windows Release` workflow (run 47375091713, success).
+- Release: https://github.com/SANCHEI/Rpgm-NWJS-Renpy-Converter-tool/releases/tag/v2.5.8
+- Assets: `GameAssetTool-v2.5.8.exe`, `SHA256.txt`, `GameAssetTool-tools-experimental-v2.5.0.zip`.
+- SHA-256 (GitHub release build): `0707F158DD08FA4363E2EA85F0D5484BD7045B382708A8A0E75D2B693974EBD0`
+
+## Local build for the itch upload (not yet run)
+
+- Run `powershell -ExecutionPolicy Bypass -File build_release.ps1` (builds the full EXE with the portable runtime and runs the release inspector).
 - Output: `release/GameAssetTool-v2.5.8.exe`.
-- Fill the local and GitHub-build SHA-256 below immediately before uploading (builds are not bit-reproducible).
+- Builds are not bit-reproducible: re-check the local hash immediately before uploading.
 
 ## Upload (manual: needs your itch.io login, cannot be automated without an API key)
 
@@ -13,7 +20,7 @@
 - Platform: Windows
 - Architecture: x64
 - SHA-256 (this local build): `(fill in after build_release.ps1)`
-- SHA-256 (GitHub release build): `(fill in after build_release.ps1)`
+- SHA-256 (GitHub release build): `0707F158DD08FA4363E2EA85F0D5484BD7045B382708A8A0E75D2B693974EBD0`
 
 ## Patch Log (suggested devlog text)
 
