@@ -720,8 +720,8 @@ namespace RpgmvpConverterWinForms
             {
                 engineOverrideBox.Items.Clear();
                 engineOverrideBox.Items.Add(T("Auto engine", "Авто движок"));
-                for (int i = 1; i < EngineInfo.All.Length; i++)
-                    engineOverrideBox.Items.Add(EngineInfo.All[i].OverrideLabel);
+                for (int i = 1; i < EngineInfoRegistry.All.Length; i++)
+                    engineOverrideBox.Items.Add(EngineInfoRegistry.All[i].OverrideLabel);
                 engineOverrideBox.SelectedIndex = selected >= 0 && selected < engineOverrideBox.Items.Count ? selected : 0;
             }
             finally
@@ -744,11 +744,11 @@ namespace RpgmvpConverterWinForms
         private GameEngine SelectedForcedEngine()
         {
             // Override box index 0 is Auto; engine rows follow enum order,
-            // matching EngineInfo.All (whose index 0 is the Unknown row).
+            // matching EngineInfoRegistry.All (whose index 0 is the Unknown row).
             if (engineOverrideBox == null || engineOverrideBox.SelectedIndex <= 0) return GameEngine.Unknown;
             int tableIndex = engineOverrideBox.SelectedIndex;
-            if (tableIndex < 0 || tableIndex >= EngineInfo.All.Length) return GameEngine.Unknown;
-            return EngineInfo.All[tableIndex].Engine;
+            if (tableIndex < 0 || tableIndex >= EngineInfoRegistry.All.Length) return GameEngine.Unknown;
+            return EngineInfoRegistry.All[tableIndex].Engine;
         }
 
         private string BuildEngineLabel(GameEngine engine)
@@ -775,28 +775,23 @@ namespace RpgmvpConverterWinForms
             string requestedPath = hasStartupArgument
                 ? startupGamePath
                 : GetStartupExecutableDirectory();
-            // Filesystem probing can take seconds on slow drives: resolve off
-            // the UI thread so the window never freezes on startup.
-            Task.Run(delegate
+            // Filesystem probing is fast enough for the startup path; run
+            // synchronously so callers (including tests) can inspect pathBox
+            // immediately after this method returns.
+            string initialRoot;
+            try
             {
-                string initialRoot;
-                try
-                {
-                    initialRoot = TryFindGameRoot(requestedPath);
-                    if (string.IsNullOrWhiteSpace(initialRoot) && hasStartupArgument && IsExistingInput(requestedPath))
-                        initialRoot = requestedPath;
-                }
-                catch
-                {
-                    return;
-                }
-                if (string.IsNullOrWhiteSpace(initialRoot)) return;
-                BeginUi(delegate
-                {
-                    if (closing || IsDisposed) return;
-                    ApplyGamePath(hasStartupArgument ? requestedPath : initialRoot, false);
-                });
-            });
+                initialRoot = TryFindGameRoot(requestedPath);
+                if (string.IsNullOrWhiteSpace(initialRoot) && hasStartupArgument && IsExistingInput(requestedPath))
+                    initialRoot = requestedPath;
+            }
+            catch
+            {
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(initialRoot)) return;
+            if (closing || IsDisposed) return;
+            ApplyGamePath(hasStartupArgument ? requestedPath : initialRoot, false);
         }
 
         private static string GetStartupExecutableDirectory()
@@ -965,7 +960,7 @@ namespace RpgmvpConverterWinForms
                 ExistingOutputPolicy = Directory.Exists(GetDefaultOutputFolder(rootPath, engine)) ? "ask-delete" : "new",
                 OutputExists = Directory.Exists(GetDefaultOutputFolder(rootPath, engine)),
                 DiagnosticsOnly = IsDiagnosticsOnlyProfile(),
-                UsesPortableRuntime = EngineInfo.For(engine).UsesRuntime,
+                UsesPortableRuntime = EngineInfoRegistry.For(engine).UsesRuntime,
                 IsRpgMaker = engine == GameEngine.RpgMaker,
                 HasManualKey = keyBox != null && !string.IsNullOrWhiteSpace(keyBox.Text),
                 IsUnreal = engine == GameEngine.Unreal,
@@ -986,7 +981,7 @@ namespace RpgmvpConverterWinForms
 
         private static string GetDefaultOutputFolder(string rootPath, GameEngine engine)
         {
-            return Path.Combine(rootPath, "extracted", EngineInfo.For(engine).OutputFolder);
+            return Path.Combine(rootPath, "extracted", EngineInfoRegistry.For(engine).OutputFolder);
         }
 
         private void CancelDryScan()
@@ -1135,7 +1130,7 @@ namespace RpgmvpConverterWinForms
             UpdateModeButtonTexts();
             UpdateUnlockerControls(busy);
 
-            EngineInfo engineInfo = EngineInfo.For(engine);
+            EngineInfoRegistry engineInfo = EngineInfoRegistry.For(engine);
             if (engineInfo.KeyLabelEn != null)
                 keyLabel.Text = T(engineInfo.KeyLabelEn, engineInfo.KeyLabelRu);
             extractionHintLabel.Text = T(engineInfo.HintEn, engineInfo.HintRu);

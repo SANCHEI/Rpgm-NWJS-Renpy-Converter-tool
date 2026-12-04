@@ -35,32 +35,52 @@
     <Compile Include="source\Program.cs" />
     <Compile Include="source\Application\Controls\NativeVirtualGalleryDemoForm.cs" />
     <Compile Include="source\Application\Controls\ResultsGalleryForm.cs" />
+    <Compile Include="source\Application\Controls\GalleryFile.cs" />
+    <Compile Include="source\Application\Controls\GalleryIndexer.cs" />
+    <Compile Include="source\Application\Controls\ThumbnailService.cs" />
+    <Compile Include="source\Application\Controls\PreviewService.cs" />
     <Compile Include="source\Application\UnityDecensorDialog.cs" />
     <Compile Include="source\Application\Dialogs\DiagnosticsDialog.cs" />
     <Compile Include="source\Application\Dialogs\ResultsDialog.cs" />
     <Compile Include="source\Application\Dialogs\SpriteSheetPreviewForm.cs" />
     <Compile Include="source\Application\Controllers\DryScanCache.cs" />
     <Compile Include="source\Application\Controllers\DirectorySnapshot.cs" />
-    <Compile Include="source\Application\Controllers\EngineInfo.cs" />
+    <Compile Include="source\Application\Controllers\DirectoryWalker.cs" />
+    <Compile Include="source\Application\EngineDetector.cs" />
     <Compile Include="source\Application\Controllers\ExtractionProfile.cs" />
     <Compile Include="source\Application\Controllers\ExtractionProgressEvent.cs" />
+    <Compile Include="source\Application\Controllers\GameEngine.cs" />
     <Compile Include="source\Application\Controllers\ExtractionProfileResolver.cs" />
     <Compile Include="source\Application\Controllers\PreflightBuilder.cs" />
     <Compile Include="source\Application\RpgmvpConverterForm.cs" />
     <Compile Include="source\Application\RpgmvpConverterForm.Ui.cs" />
     <Compile Include="source\Application\RpgmvpConverterForm.Extraction.cs" />
     <Compile Include="source\Application\RpgmvpConverterForm.Detection.cs" />
+    <Compile Include="source\Application\RpgmvpConverterForm.Gallery.cs" />
+    <Compile Include="source\Application\RpgmvpConverterForm.Unlocker.cs" />
+    <Compile Include="source\Application\RpgmvpConverterForm.Runtime.cs" />
+    <Compile Include="source\Application\RpgmvpConverterForm.KeyDetection.cs" />
+    <Compile Include="source\Application\RpgmvpConverterForm.Profiles.cs" />
+    <Compile Include="source\Application\RpgmvpConverterForm.Utilities.cs" />
+    <Compile Include="source\Application\RpgmvpConverterForm.Lifecycle.cs" />
+    <Compile Include="source\Application\ExtractionOrchestrator.cs" />
+    <Compile Include="source\Application\EngineInfoRegistry.cs" />
+    <Compile Include="source\Application\ConversionRun.cs" />
     <Compile Include="source\Extractors\ArchiveSafetyPolicy.cs" />
     <Compile Include="source\Extractors\AndroidApkExtractorService.cs" />
+    <Compile Include="source\Extractors\IUnrealPakExtractor.cs" />
+    <Compile Include="source\Extractors\PythonUnrealPakExtractor.cs" />
     <Compile Include="source\Extractors\AssetCollectors.cs" />
     <Compile Include="source\Extractors\ElectronAsarExtractor.cs" />
     <Compile Include="source\Extractors\ExtractionPathUtils.cs" />
     <Compile Include="source\Extractors\FlashSwfExtractor.cs" />
+    <Compile Include="source\Extractors\GpuTextureConverter.cs" />
     <Compile Include="source\Extractors\HiddenMediaExtensions.cs" />
     <Compile Include="source\Extractors\IAssetExtractor.cs" />
     <Compile Include="source\Extractors\ExtractionRunContext.cs" />
     <Compile Include="source\Extractors\JavaSvgPreviewRenderer.cs" />
     <Compile Include="source\Extractors\LegacyRpgMakerExtractor.cs" />
+    <Compile Include="source\Extractors\LegacyRpgMakerExtractorAdapter.cs" />
     <Compile Include="source\Extractors\MediaTypeRegistry.cs" />
     <Compile Include="source\Extractors\SignatureAssetExtractor.cs" />
     <Compile Include="source\Extractors\SpakDatExtractor.cs" />
@@ -90,6 +110,7 @@
     <Compile Include="source\Runtime\HealthCheckRunner.cs" />
     <Compile Include="source\Runtime\PortableRuntime.cs" />
     <Compile Include="source\Runtime\ToolRuntime.cs" />
+    <Compile Include="source\Runtime\CryptoService.cs" />
     <Compile Include="source\Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>
@@ -113,6 +134,9 @@
     </EmbeddedResource>
     <EmbeddedResource Include="source\scripts\extract_spite.py">
       <LogicalName>RpgmvpConverterWinForms.scripts.extract_spite.py</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="source\scripts\convert_gpu_textures.py">
+      <LogicalName>RpgmvpConverterWinForms.scripts.convert_gpu_textures.py</LogicalName>
     </EmbeddedResource>
     <EmbeddedResource Include="payload\runtime-win-x64.zip" Condition="Exists('payload\runtime-win-x64.zip') And '$(EmbedRuntime)' != 'false'">
       <LogicalName>RpgmvpConverterWinForms.runtime.runtime-win-x64.zip</LogicalName>

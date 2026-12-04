@@ -5,8 +5,21 @@ using System.Threading;
 
 namespace RpgmvpConverterWinForms
 {
+    /// <summary>
+    /// Metadata for a single file discovered during directory scanning.
+    /// Properties are intentionally isolated (no outgoing edges in the dependency graph)
+    /// as this is a pure data-transfer object.
+    /// </summary>
     internal sealed class DirectorySnapshotFile
     {
+        /// <summary>
+        /// Creates a new file entry.
+        /// </summary>
+        /// <param name="fullPath">Absolute path to the file.</param>
+        /// <param name="extensionLower">Lowercased file extension (e.g. ".png").</param>
+        /// <param name="length">File size in bytes.</param>
+        /// <param name="lastWriteTicks">Last write time as file ticks.</param>
+        /// <param name="isTopLevel">Whether the file is in the top-level directory.</param>
         public DirectorySnapshotFile(string fullPath, string extensionLower, long length, long lastWriteTicks, bool isTopLevel)
         {
             FullPath = fullPath;
@@ -16,10 +29,15 @@ namespace RpgmvpConverterWinForms
             IsTopLevel = isTopLevel;
         }
 
+        /// <summary>Absolute path to the file.</summary>
         public string FullPath { get; private set; }
+        /// <summary>Lowercased file extension (e.g. ".png").</summary>
         public string ExtensionLower { get; private set; }
+        /// <summary>File size in bytes.</summary>
         public long Length { get; private set; }
+        /// <summary>Last write time as file ticks.</summary>
         public long LastWriteTicks { get; private set; }
+        /// <summary>Whether the file is in the top-level directory.</summary>
         public bool IsTopLevel { get; private set; }
     }
 
@@ -149,99 +167,21 @@ namespace RpgmvpConverterWinForms
             }
             catch { }
 
-            Stack<string> pending = new Stack<string>();
-            pending.Push(root);
-            while (pending.Count > 0)
+            foreach (ScannedFileInfo file in DirectoryWalker.Walk(root, cancellationToken))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                string directory = pending.Pop();
-                bool isTopDir = string.Equals(
-                    directory.TrimEnd(Path.DirectorySeparatorChar),
-                    root.TrimEnd(Path.DirectorySeparatorChar),
-                    StringComparison.OrdinalIgnoreCase);
-                try
+                DirectorySnapshotFile entry = new DirectorySnapshotFile(
+                    file.FullPath, file.ExtensionLower, file.Length, file.LastWriteTicks, false);
+                snapshot.files.Add(entry);
+                snapshot.byPath[file.FullPath] = entry;
+                List<DirectorySnapshotFile> list;
+                if (!snapshot.byExtension.TryGetValue(file.ExtensionLower, out list))
                 {
-                    DateTime dirWrite = Directory.GetLastWriteTimeUtc(directory);
-                    if (dirWrite.Ticks > snapshot.NewestTicks) snapshot.NewestTicks = dirWrite.Ticks;
+                    list = new List<DirectorySnapshotFile>();
+                    snapshot.byExtension[file.ExtensionLower] = list;
                 }
-                catch { }
-
-                string[] filePaths;
-                try { filePaths = Directory.GetFiles(directory); }
-                catch { continue; }
-
-                for (int i = 0; i < filePaths.Length; i++)
-                {
-                    if ((i & 511) == 0) cancellationToken.ThrowIfCancellationRequested();
-                    string fullPath;
-                    try { fullPath = Path.GetFullPath(filePaths[i]); }
-                    catch { continue; }
-                    // Skip previous extraction output to keep scan focused on inputs.
-                    if (fullPath.StartsWith(rootWithSep + "extracted" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-                        continue;
-                    // Never count the tool's own binaries as game content.
-                    if (ExtractionPathUtils.IsOwnToolFile(fullPath))
-                        continue;
-                    string ext;
-                    try { ext = Path.GetExtension(fullPath).ToLowerInvariant(); }
-                    catch { ext = ""; }
-                    long length = 0;
-                    long ticks = 0;
-                    try
-                    {
-                        FileInfo info = new FileInfo(fullPath);
-                        if (info.Exists)
-                        {
-                            length = info.Length;
-                            ticks = info.LastWriteTimeUtc.Ticks;
-                        }
-                    }
-                    catch { }
-                    DirectorySnapshotFile entry = new DirectorySnapshotFile(fullPath, ext, length, ticks, isTopDir);
-                    snapshot.files.Add(entry);
-                    snapshot.byPath[fullPath] = entry;
-                    List<DirectorySnapshotFile> list;
-                    if (!snapshot.byExtension.TryGetValue(ext, out list))
-                    {
-                        list = new List<DirectorySnapshotFile>();
-                        snapshot.byExtension[ext] = list;
-                    }
-                    list.Add(entry);
-                    if (isTopDir)
-                    {
-                        try { snapshot.topLevelFileNames.Add(Path.GetFileName(fullPath)); }
-                        catch { }
-                    }
-                    snapshot.TotalBytes += length;
-                    if (ticks > snapshot.NewestTicks) snapshot.NewestTicks = ticks;
-                }
-
-                string[] subdirs;
-                try { subdirs = Directory.GetDirectories(directory); }
-                catch { continue; }
-                for (int i = 0; i < subdirs.Length; i++)
-                {
-                    // Skip extracted output tree entirely.
-                    try
-                    {
-                        string full = Path.GetFullPath(subdirs[i]);
-                        if (string.Equals(full, rootWithSep + "extracted", StringComparison.OrdinalIgnoreCase) ||
-                            full.StartsWith(rootWithSep + "extracted" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-                            continue;
-                    }
-                    catch { }
-                    // Version-control metadata is never game content.
-                    try
-                    {
-                        string folderName = Path.GetFileName(subdirs[i]);
-                        if (string.Equals(folderName, ".git", StringComparison.OrdinalIgnoreCase)
-                            || string.Equals(folderName, ".svn", StringComparison.OrdinalIgnoreCase)
-                            || string.Equals(folderName, ".hg", StringComparison.OrdinalIgnoreCase))
-                            continue;
-                    }
-                    catch { }
-                    pending.Push(subdirs[i]);
-                }
+                list.Add(entry);
+                snapshot.TotalBytes += file.Length;
+                if (file.LastWriteTicks > snapshot.NewestTicks) snapshot.NewestTicks = file.LastWriteTicks;
             }
             return snapshot;
         }

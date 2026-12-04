@@ -442,8 +442,18 @@ namespace RpgmvpConverterWinForms
         }
     }
 
+    /// <summary>
+    /// Result of collecting/copying loose files during extraction.
+    /// </summary>
     internal sealed class CollectorResult
     {
+        /// <summary>
+        /// Creates a new collector result.
+        /// </summary>
+        /// <param name="extracted">Number of files extracted.</param>
+        /// <param name="bytes">Total bytes extracted.</param>
+        /// <param name="renamed">Number of files renamed due to collisions.</param>
+        /// <param name="skipped">Number of files skipped due to errors.</param>
         public CollectorResult(int extracted, long bytes, int renamed, int skipped)
         {
             Extracted = extracted;
@@ -452,9 +462,13 @@ namespace RpgmvpConverterWinForms
             Skipped = skipped;
         }
 
+        /// <summary>Number of files extracted.</summary>
         public int Extracted { get; private set; }
+        /// <summary>Total bytes extracted.</summary>
         public long Bytes { get; private set; }
+        /// <summary>Number of files renamed due to collisions.</summary>
         public int Renamed { get; private set; }
+        /// <summary>Number of files skipped due to errors.</summary>
         public int Skipped { get; private set; }
     }
 }

@@ -19,24 +19,7 @@ namespace RpgmvpConverterWinForms
     {
         private static GameEngine DetectEngine(string inputPath)
         {
-            GameEngine direct = DetectDirectFileEngine(inputPath);
-            if (direct != GameEngine.Unknown) return direct;
-            string rootPath = InputDirectory(inputPath);
-            if (!Directory.Exists(rootPath)) return GameEngine.Unknown;
-            string pygameRoot = GetPygamePyInstallerRoot(inputPath);
-            if (!string.Equals(pygameRoot, rootPath, StringComparison.OrdinalIgnoreCase)
-                && Directory.Exists(pygameRoot)
-                && IsPygamePyInstallerGame(pygameRoot))
-                return GameEngine.PygamePyInstaller;
-            try
-            {
-                DirectorySnapshot snapshot = DirectorySnapshot.Create(rootPath, CancellationToken.None);
-                return DetectEngineFromSnapshot(snapshot, rootPath, inputPath);
-            }
-            catch
-            {
-                return DetectEngineLegacyFallback(rootPath, inputPath);
-            }
+            return EngineDetector.DetectEngine(inputPath);
         }
 
         private static GameEngine DetectEngineFromSnapshot(DirectorySnapshot snapshot, string rootPath, string inputPath)
@@ -57,6 +40,7 @@ namespace RpgmvpConverterWinForms
             if (IsJavaJarGame(rootPath)) return GameEngine.JavaJar;
             if (IsFlashGame(rootPath)) return GameEngine.Flash;
             if (IsSpakDatGame(rootPath)) return GameEngine.SpakDat;
+            if (IsUnrealGame(rootPath)) return GameEngine.Unreal;
             if (IsPygamePyInstallerGame(rootPath)) return GameEngine.PygamePyInstaller;
             if (IsDataArcGame(rootPath)) return GameEngine.DataArc;
             if (IsHspGame(rootPath)) return GameEngine.Hsp;
@@ -98,75 +82,12 @@ namespace RpgmvpConverterWinForms
 
         private static GameEngine DetectEngineFast(string inputPath)
         {
-            GameEngine direct = DetectDirectFileEngine(inputPath);
-            if (direct != GameEngine.Unknown) return direct;
-            string rootPath = InputDirectory(inputPath);
-            if (!Directory.Exists(rootPath)) return GameEngine.Unknown;
-            string pygameRoot = GetPygamePyInstallerRoot(inputPath);
-            if (!string.Equals(pygameRoot, rootPath, StringComparison.OrdinalIgnoreCase)
-                && Directory.Exists(pygameRoot)
-                && IsPygamePyInstallerGame(pygameRoot))
-                return GameEngine.PygamePyInstaller;
-            if (AssetCollectors.IsGameMakerInput(rootPath)) return GameEngine.GameMaker;
-            if (IsUnityGame(rootPath)) return GameEngine.Unity;
-            if (IsRenpyGameFast(rootPath)) return GameEngine.Renpy;
-            if (IsLegacyRpgMakerGame(rootPath)) return GameEngine.LegacyRpgMaker;
-            if (HasRpgmFilesFast(rootPath)) return GameEngine.RpgMaker;
-            if (IsGodotGameFast(rootPath)) return GameEngine.Godot;
-            if (IsKirikiriGameFast(rootPath)) return GameEngine.Kirikiri;
-            if (IsElectronGame(rootPath)) return GameEngine.Electron;
-            if (IsNwjsGame(rootPath)) return GameEngine.Nwjs;
-            if (IsWolfRpgGame(rootPath)) return GameEngine.WolfRpg;
-            if (IsTyranoScriptGame(rootPath)) return GameEngine.TyranoScript;
-            if (IsUnrealGameFast(rootPath)) return GameEngine.Unreal;
-            if (IsSrpgStudioGame(rootPath)) return GameEngine.SrpgStudio;
-            if (IsPixelGameMakerGameFast(rootPath)) return GameEngine.PixelGameMaker;
-            if (IsJavaJarGame(rootPath)) return GameEngine.JavaJar;
-            if (IsFlashGame(rootPath)) return GameEngine.Flash;
-            if (IsSpakDatGame(rootPath)) return GameEngine.SpakDat;
-            if (IsPygamePyInstallerGame(rootPath)) return GameEngine.PygamePyInstaller;
-            if (IsDataArcGameFast(rootPath)) return GameEngine.DataArc;
-            if (IsHspGame(rootPath)) return GameEngine.Hsp;
-            if (IsAliceSactGame(rootPath)) return GameEngine.AliceSact;
-            if (AssetCollectors.IsHtmlGame(rootPath)) return GameEngine.Html;
-            if (AssetCollectors.IsQspGame(rootPath)) return GameEngine.Qsp;
-            if (AssetCollectors.IsRagsInput(rootPath)) return GameEngine.Rags;
-            return GameEngine.Unknown;
+            return EngineDetector.DetectEngineFast(inputPath);
         }
 
         private static GameEngine DetectDirectFileEngine(string path)
         {
-            if (!File.Exists(path)) return GameEngine.Unknown;
-            string extension = Path.GetExtension(path).ToLowerInvariant();
-            switch (extension)
-            {
-                case ".rpa": return GameEngine.Renpy;
-                case ".apk": return GameEngine.AndroidApk;
-                case ".pck": return GameEngine.Godot;
-                case ".xp3": return GameEngine.Kirikiri;
-                case ".pak":
-                case ".utoc": return GameEngine.Unreal;
-                case ".jar": return GameEngine.JavaJar;
-                case ".swf": return GameEngine.Flash;
-                case ".asar": return GameEngine.Electron;
-                case ".qsp": return GameEngine.Qsp;
-                case ".rag": return GameEngine.Rags;
-                case ".rts":
-                case ".dts":
-                case ".srk":
-                case ".srpgs": return GameEngine.SrpgStudio;
-                case ".pgmproject":
-                case ".pgmexport": return GameEngine.PixelGameMaker;
-                case ".rgssad":
-                case ".rgss2a":
-                case ".rgss3a": return GameEngine.LegacyRpgMaker;
-                case ".dat": return SpakDatExtractor.IsSpakArchive(path) ? GameEngine.SpakDat : GameEngine.Unknown;
-                case ".arc": return ArcExtractor.HasNativeSupport(path) ? GameEngine.DataArc : GameEngine.Unknown;
-                case ".dpm": return HspDpmExtractor.HasNativeSupport(path) ? GameEngine.Hsp : GameEngine.Unknown;
-                case ".ald": return AliceSactExtractor.HasNativeSupport(path) ? GameEngine.AliceSact : GameEngine.Unknown;
-                case ".exe": return IsGodotEmbeddedPckFile(path) ? GameEngine.Godot : GameEngine.Unknown;
-                default: return GameEngine.Unknown;
-            }
+            return EngineDetector.DetectDirectFileEngine(path);
         }
 
 
@@ -869,7 +790,7 @@ namespace RpgmvpConverterWinForms
             switch (engine)
             {
                 case GameEngine.Unknown: return "no strong engine markers found";
-                default: return EngineInfo.For(engine).Markers;
+                default: return EngineInfoRegistry.For(engine).Markers;
             }
         }
 
@@ -1398,36 +1319,6 @@ namespace RpgmvpConverterWinForms
             }
             catch { }
             return false;
-        }
-
-        private enum GameEngine
-        {
-            Unknown,
-            RpgMaker,
-            Renpy,
-            Unity,
-            Godot,
-            Kirikiri,
-            Unreal,
-            Nwjs,
-            WolfRpg,
-            TyranoScript,
-            JavaJar,
-            Flash,
-            Electron,
-            Html,
-            Qsp,
-            Rags,
-            LegacyRpgMaker,
-            GameMaker,
-            AndroidApk,
-            SrpgStudio,
-            PixelGameMaker,
-            SpakDat,
-            PygamePyInstaller,
-            DataArc,
-            Hsp,
-            AliceSact
         }
 
         private sealed class ScanSummary

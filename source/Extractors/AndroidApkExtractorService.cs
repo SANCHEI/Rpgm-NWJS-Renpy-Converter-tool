@@ -54,6 +54,11 @@ namespace RpgmvpConverterWinForms
                     bytes += carved.Bytes;
                     renamed += carved.Renamed;
                     skipped += carved.Skipped;
+                    GpuTextureConversionResult gpu = GpuTextureConverter.ConvertDirectory(signatureOutput, log);
+                    extracted += gpu.Converted;
+                    bytes += gpu.Bytes;
+                    errors += gpu.Errors;
+                    skipped += gpu.Skipped;
                 }
                 catch (OperationCanceledException)
                 {

@@ -2167,23 +2167,6 @@ namespace GameAssetTool.ApplicationUi
             SIGDN_FILESYSPATH = 0x80058000
         }
 
-        private enum FileKind
-        {
-            Other,
-            Image,
-            Vector,
-            Video,
-            Audio
-        }
-
-        private sealed class GalleryScanResult
-        {
-            public List<GalleryFile> Files = new List<GalleryFile>(1024);
-            public Dictionary<string, int> SkippedExtensions = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            public List<string> ModelFiles = new List<string>();
-            public int SkippedCount;
-        }
-
         private sealed class GalleryManifest
         {
             public string Root { get; set; }
@@ -2203,18 +2186,6 @@ namespace GameAssetTool.ApplicationUi
             public DateTime Modified { get; set; }
             public int Width { get; set; }
             public int Height { get; set; }
-        }
-
-        private sealed class GalleryFile
-        {
-            public string Path;
-            public string Name;
-            public string Extension;
-            public FileKind Kind;
-            public long Size;
-            public DateTime Modified;
-            public int Width;
-            public int Height;
         }
 
         private sealed class PreviewImage

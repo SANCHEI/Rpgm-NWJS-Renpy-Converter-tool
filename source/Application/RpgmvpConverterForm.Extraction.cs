@@ -74,7 +74,32 @@ namespace RpgmvpConverterWinForms
             }
             if (engine == GameEngine.Unreal)
             {
-                await StartPortableScriptExtractionAsync("Unreal experimental", "unreal", "extract_unreal.py", "RpgmvpConverterWinForms.scripts.extract_unreal.py", new string[0]);
+                var unrealExtractor = new PythonUnrealPakExtractor();
+                if (!unrealExtractor.CanExtract(rootPath))
+                {
+                    WriteLog("No Unreal PAK archives found.");
+                    return;
+                }
+                string outputDir = Path.Combine(rootPath, "extracted", "unreal");
+                lastOutputDir = outputDir;
+                if (!await TryResetExtractionRootForOutputAsync(outputDir)) return;
+                SetExternalRunningState(true, "Unreal experimental");
+                WriteLog("Unreal PAK extraction started");
+
+                OperationResult result;
+                try
+                {
+                    result = await Task.Run(delegate
+                    {
+                        return RunUnrealExtraction(rootPath, outputDir, unrealExtractor);
+                    });
+                }
+                catch (Exception ex)
+                {
+                    result = OperationResult.Failed("Unreal experimental", outputDir, ex.Message);
+                }
+                SetExternalRunningState(false, "Unreal experimental");
+                CompleteExternalOperation(result);
                 return;
             }
             if (engine == GameEngine.Nwjs)
@@ -907,6 +932,16 @@ namespace RpgmvpConverterWinForms
                 DateTime.UtcNow - start);
         }
 
+        private OperationResult RunUnrealExtraction(string rootPath, string outputDir, PythonUnrealPakExtractor extractor)
+        {
+            DateTime start = DateTime.UtcNow;
+            Directory.CreateDirectory(outputDir);
+            UnrealPakExtractionResult total = extractor.ExtractArchive(rootPath, outputDir, delegate(string line) { SafeLog(line); });
+            return new OperationResult("Unreal experimental", outputDir,
+                total.Extracted, total.Bytes, total.Errors, 0, total.Skipped,
+                DateTime.UtcNow - start);
+        }
+
         private OperationResult RunHspExtraction(string inputPath, string outputDir)
         {
             DateTime start = DateTime.UtcNow;
@@ -962,68 +997,14 @@ namespace RpgmvpConverterWinForms
             string root = GetPygamePyInstallerRoot(inputPath);
             List<string> loose = AssetCollectors.GetLooseResourceFiles(root, outputDir);
             CollectorResult copied = AssetCollectors.CopyFiles(root, loose, outputDir, "loose");
-            CollectorResult decoded = DecodePygameDatImages(root, Path.Combine(outputDir, "decoded-dat"));
+            CollectorResult decoded = ExtractionOrchestrator.DecodePygameDatImages(root, Path.Combine(outputDir, "decoded-dat"));
             return new OperationResult("Pygame / PyInstaller", outputDir, copied.Extracted + decoded.Extracted, copied.Bytes + decoded.Bytes, 0, copied.Renamed + decoded.Renamed, copied.Skipped + decoded.Skipped, DateTime.UtcNow - start);
         }
         private CollectorResult DecodePygameDatImages(string rootPath, string outputDir)
         {
-            int extracted = 0, renamed = 0, skipped = 0;
-            long bytes = 0;
-            foreach (string file in Directory.EnumerateFiles(rootPath, "*.dat", SearchOption.AllDirectories))
-            {
-                if (file.IndexOf(Path.DirectorySeparatorChar + "extracted" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) >= 0) continue;
-                byte[] data;
-                try { data = File.ReadAllBytes(file); } catch { skipped++; continue; }
-                if (data.Length < 8) { skipped++; continue; }
-                for (int i = 0; i < data.Length; i++) data[i] ^= 0x6A;
-                string ext = DetectDecodedImageExtension(data);
-                if (ext == null) { skipped++; continue; }
-                string relative = MakeRelativePathLocal(rootPath, file);
-                relative = Path.ChangeExtension(relative, ext);
-                string destination = Path.Combine(outputDir, relative);
-                destination = UniqueOutputPathLocal(destination, ref renamed);
-                Directory.CreateDirectory(Path.GetDirectoryName(destination));
-                File.WriteAllBytes(destination, data);
-                extracted++;
-                bytes += data.Length;
-            }
-            return new CollectorResult(extracted, bytes, renamed, skipped);
+            return ExtractionOrchestrator.DecodePygameDatImages(rootPath, outputDir);
         }
 
-
-        private static string MakeRelativePathLocal(string rootPath, string filePath)
-        {
-            Uri root = new Uri(AppendDirectorySeparator(Path.GetFullPath(rootPath)));
-            Uri file = new Uri(Path.GetFullPath(filePath));
-            return Uri.UnescapeDataString(root.MakeRelativeUri(file).ToString()).Replace('/', Path.DirectorySeparatorChar);
-        }
-
-        private static string UniqueOutputPathLocal(string path, ref int renamed)
-        {
-            if (!File.Exists(path)) return path;
-            string dir = Path.GetDirectoryName(path);
-            string stem = Path.GetFileNameWithoutExtension(path);
-            string ext = Path.GetExtension(path);
-            int suffix = 2;
-            while (true)
-            {
-                string candidate = Path.Combine(dir, stem + " (" + suffix + ")" + ext);
-                if (!File.Exists(candidate))
-                {
-                    renamed++;
-                    return candidate;
-                }
-                suffix++;
-            }
-        }
-        private static string DetectDecodedImageExtension(byte[] data)
-        {
-            if (data.Length >= 8 && data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4E && data[3] == 0x47) return ".png";
-            if (data.Length >= 4 && data[0] == 0x52 && data[1] == 0x49 && data[2] == 0x46 && data[3] == 0x46) return ".webp";
-            if (data.Length >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF) return ".jpg";
-            if (data.Length >= 4 && data[0] == 0x47 && data[1] == 0x49 && data[2] == 0x46 && data[3] == 0x38) return ".gif";
-            return null;
-        }
         private async Task StartSpakDatExtractionAsync()
         {
             await StartPortableScriptExtractionAsync(
@@ -1072,9 +1053,10 @@ namespace RpgmvpConverterWinForms
             {
                 DateTime start = DateTime.UtcNow;
                 CollectorResult extracted = SignatureAssetExtractor.Extract(inputPath, outputDir, IsLocalCopyCancelled);
+                GpuTextureConversionResult gpu = GpuTextureConverter.ConvertDirectory(outputDir, SafeLog);
                 string report = AssetCollectors.WriteDiagnostics(inputPath, outputDir);
                 SafeLog("Unknown-engine diagnostics: " + report);
-                return new OperationResult("Unknown format signature recovery", outputDir, extracted.Extracted, extracted.Bytes, 0, extracted.Renamed, extracted.Skipped, DateTime.UtcNow - start);
+                return new OperationResult("Unknown format signature recovery", outputDir, extracted.Extracted + gpu.Converted, extracted.Bytes + gpu.Bytes, gpu.Errors, extracted.Renamed, extracted.Skipped + gpu.Skipped, DateTime.UtcNow - start);
             });
         }
 
@@ -1283,14 +1265,15 @@ namespace RpgmvpConverterWinForms
             Directory.CreateDirectory(outputDir);
             NwjsCopyStats loose = CopyLooseFiles(rootPath, files, outputDir, "loose", null, true);
             CollectorResult carved = SignatureAssetExtractor.Extract(inputPath, Path.Combine(outputDir, "signature-recovery"), IsLocalCopyCancelled);
+            GpuTextureConversionResult gpu = GpuTextureConverter.ConvertDirectory(outputDir, SafeLog);
             return new OperationResult(
                 engineName,
                 outputDir,
-                loose.Extracted + carved.Extracted,
-                loose.Bytes + carved.Bytes,
-                0,
+                loose.Extracted + carved.Extracted + gpu.Converted,
+                loose.Bytes + carved.Bytes + gpu.Bytes,
+                gpu.Errors,
                 loose.Renamed + carved.Renamed,
-                loose.Skipped + carved.Skipped,
+                loose.Skipped + carved.Skipped + gpu.Skipped,
                 DateTime.UtcNow - start);
         }
 

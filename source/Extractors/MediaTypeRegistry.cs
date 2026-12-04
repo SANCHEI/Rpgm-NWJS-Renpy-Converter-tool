@@ -14,6 +14,18 @@ namespace RpgmvpConverterWinForms
         Video
     }
 
+    /// <summary>
+    /// File kind used by the results gallery for classification and filtering.
+    /// </summary>
+    public enum FileKind
+    {
+        Other,
+        Image,
+        Audio,
+        Vector,
+        Video
+    }
+
     internal static class MediaTypeRegistry
     {
         private static readonly HashSet<string> ImageExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)

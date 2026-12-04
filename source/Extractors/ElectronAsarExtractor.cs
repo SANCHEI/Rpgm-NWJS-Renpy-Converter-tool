@@ -142,8 +142,8 @@ namespace RpgmvpConverterWinForms
                         path.EndsWith(".ogg_", StringComparison.OrdinalIgnoreCase))
                     {
                         byte[] data = File.ReadAllBytes(path);
-                        if (!RpgmCrypt.HasEncryptedHeader(data)) continue;
-                        byte[] decrypted = RpgmCrypt.Decrypt(data, keyBytes);
+                        if (!CryptoService.HasEncryptedHeader(data)) continue;
+                        byte[] decrypted = CryptoService.Decrypt(data, keyBytes);
                         string ext = DetectDecryptedExtension(decrypted);
                         if (ext == null) continue;
                         string renamed = ExtractionPathUtils.GetUniqueFilePath(
@@ -184,7 +184,7 @@ namespace RpgmvpConverterWinForms
 
         private static string DetectDecryptedExtension(byte[] data)
         {
-            string img = RpgmCrypt.DetectImageExtension(data);
+            string img = CryptoService.DetectImageExtension(data);
             if (img != null) return img;
             if (data.Length >= 4 && data[0] == (byte)'O' && data[1] == (byte)'g' && data[2] == (byte)'g' && data[3] == (byte)'S')
                 return ".ogg";

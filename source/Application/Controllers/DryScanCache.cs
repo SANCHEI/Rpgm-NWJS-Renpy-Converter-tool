@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 
 namespace RpgmvpConverterWinForms
 {
@@ -67,51 +68,11 @@ namespace RpgmvpConverterWinForms
                     long count = 0;
                     long bytes = 0;
                     long newestTicks = Directory.GetLastWriteTimeUtc(inputPath).Ticks;
-                    Stack<string> pending = new Stack<string>();
-                    pending.Push(inputPath);
-                    while (pending.Count > 0)
+                    foreach (ScannedFileInfo file in DirectoryWalker.Walk(inputPath, CancellationToken.None))
                     {
-                        string directory = pending.Pop();
-                        try
-                        {
-                            DateTime directoryWrite = Directory.GetLastWriteTimeUtc(directory);
-                            if (directoryWrite.Ticks > newestTicks) newestTicks = directoryWrite.Ticks;
-                        }
-                        catch { }
-
-                        string[] files;
-                        try { files = Directory.GetFiles(directory); }
-                        catch { files = new string[0]; }
-                        for (int i = 0; i < files.Length; i++)
-                        {
-                            if (ExtractionPathUtils.IsOwnToolFile(files[i])) continue;
-                            try
-                            {
-                                FileInfo info = new FileInfo(files[i]);
-                                count++;
-                                bytes += info.Exists ? info.Length : 0;
-                                if (info.LastWriteTimeUtc.Ticks > newestTicks)
-                                    newestTicks = info.LastWriteTimeUtc.Ticks;
-                            }
-                            catch { }
-                        }
-
-                        string[] directories;
-                        try { directories = Directory.GetDirectories(directory); }
-                        catch { directories = new string[0]; }
-                        for (int i = 0; i < directories.Length; i++)
-                        {
-                            try
-                            {
-                                string folderName = Path.GetFileName(directories[i]);
-                                if (string.Equals(folderName, ".git", StringComparison.OrdinalIgnoreCase)
-                                    || string.Equals(folderName, ".svn", StringComparison.OrdinalIgnoreCase)
-                                    || string.Equals(folderName, ".hg", StringComparison.OrdinalIgnoreCase))
-                                    continue;
-                            }
-                            catch { }
-                            pending.Push(directories[i]);
-                        }
+                        count++;
+                        bytes += file.Length;
+                        if (file.LastWriteTicks > newestTicks) newestTicks = file.LastWriteTicks;
                     }
                     return "d:" + count + ":" + bytes + ":" + newestTicks;
                 }

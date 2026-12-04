@@ -260,6 +260,52 @@ internal static class ReleaseInspector
             bool extractorRegistry = assembly.GetType("RpgmvpConverterWinForms.IAssetExtractor", true).IsInterface
                 && assembly.GetType("RpgmvpConverterWinForms.AssetExtractorRegistry", true) != null;
 
+            bool cryptoService = assembly.GetType("RpgmvpConverterWinForms.CryptoService", true) != null;
+            bool engineInfoRegistry = assembly.GetType("RpgmvpConverterWinForms.EngineInfoRegistry", true) != null;
+            bool galleryIndexer = assembly.GetType("RpgmvpConverterWinForms.GalleryIndexer", true) != null;
+            bool pythonUnrealPakExtractor = assembly.GetType("RpgmvpConverterWinForms.PythonUnrealPakExtractor", true) != null;
+            bool conversionRun = assembly.GetType("RpgmvpConverterWinForms.ConversionRun", true) != null;
+
+            // Verify CryptoService key parsing
+            bool cryptoKeyParse = false;
+            try
+            {
+                Type cryptoType = assembly.GetType("RpgmvpConverterWinForms.CryptoService", true);
+                MethodInfo parseKey = cryptoType.GetMethod("ParseKey", BindingFlags.Public | BindingFlags.Static);
+                byte[] key = (byte[])parseKey.Invoke(null, new object[] { "000102030405060708090a0b0c0d0e0f" });
+                cryptoKeyParse = key.Length == 16;
+            }
+            catch { }
+
+            // Verify EngineInfoRegistry.For returns non-null for all engines
+            bool engineInfoForAll = false;
+            try
+            {
+                Type engineInfoType = assembly.GetType("RpgmvpConverterWinForms.EngineInfoRegistry", true);
+                MethodInfo forMethod = engineInfoType.GetMethod("For", BindingFlags.Public | BindingFlags.Static);
+                Type gameEngineEnum = assembly.GetType("RpgmvpConverterWinForms.GameEngine", true);
+                var values = Enum.GetValues(gameEngineEnum);
+                bool allForNonNull = true;
+                foreach (var val in values)
+                {
+                    var result = forMethod.Invoke(null, new object[] { val });
+                    if (result == null) { allForNonNull = false; break; }
+                }
+                engineInfoForAll = allForNonNull;
+            }
+            catch { }
+
+            // Verify GalleryIndexer classification methods
+            bool galleryIndexerClassify = false;
+            try
+            {
+                Type indexerType = assembly.GetType("RpgmvpConverterWinForms.GalleryIndexer", true);
+                MethodInfo isSpriteLike = indexerType.GetMethod("IsSpriteLike", BindingFlags.Public | BindingFlags.Static);
+                MethodInfo isUiLike = indexerType.GetMethod("IsUiLike", BindingFlags.Public | BindingFlags.Static);
+                galleryIndexerClassify = isSpriteLike != null && isUiLike != null;
+            }
+            catch { }
+
             Type runtimeType = assembly.GetType("RpgmvpConverterWinForms.PortableRuntime", true);
             MethodInfo ensureRuntime = runtimeType.GetMethod("EnsureExtracted", BindingFlags.Public | BindingFlags.Static);
             MethodInfo createPythonProcessInfo = runtimeType.GetMethod("CreatePythonProcessInfo", BindingFlags.Public | BindingFlags.Static);
@@ -385,6 +431,14 @@ internal static class ReleaseInspector
             Console.WriteLine("DroppedFolderArgument=" + droppedFolderArgument);
             Console.WriteLine("UnityDecensorInstaller=" + unityDecensorInstaller);
             Console.WriteLine("ExtractorRegistry=" + extractorRegistry);
+            Console.WriteLine("CryptoService=" + cryptoService);
+            Console.WriteLine("CryptoKeyParse=" + cryptoKeyParse);
+            Console.WriteLine("EngineInfoRegistry=" + engineInfoRegistry);
+            Console.WriteLine("EngineInfoForAll=" + engineInfoForAll);
+            Console.WriteLine("GalleryIndexer=" + galleryIndexer);
+            Console.WriteLine("GalleryIndexerClassify=" + galleryIndexerClassify);
+            Console.WriteLine("PythonUnrealPakExtractor=" + pythonUnrealPakExtractor);
+            Console.WriteLine("ConversionRun=" + conversionRun);
 
             return hasUnityScript
                 && unityFilteringFix
@@ -448,6 +502,14 @@ internal static class ReleaseInspector
                 && droppedFolderArgument
                 && unityDecensorInstaller
                 && extractorRegistry
+                && cryptoService
+                && cryptoKeyParse
+                && engineInfoRegistry
+                && engineInfoForAll
+                && galleryIndexer
+                && galleryIndexerClassify
+                && pythonUnrealPakExtractor
+                && conversionRun
                 ? 0
                 : 1;
         }
@@ -482,7 +544,7 @@ internal static class ReleaseInspector
         object form = Activator.CreateInstance(formType);
         try
         {
-            Type engineType = formType.GetNestedType("GameEngine", BindingFlags.NonPublic);
+            Type engineType = formType.Assembly.GetType("RpgmvpConverterWinForms.GameEngine", true);
             MethodInfo updateContext = formType.GetMethod("UpdateEngineContext", BindingFlags.NonPublic | BindingFlags.Instance);
             MethodInfo toggleLog = formType.GetMethod("ToggleLog", BindingFlags.NonPublic | BindingFlags.Instance);
             MethodInfo setDragHighlight = formType.GetMethod("SetDragHighlight", BindingFlags.NonPublic | BindingFlags.Instance);
@@ -838,7 +900,7 @@ internal static class ReleaseInspector
             DataObject data = new DataObject();
             data.SetData(DataFormats.FileDrop, new[] { root });
             DragEventArgs args = new DragEventArgs(data, 0, 0, 0, DragDropEffects.Copy, DragDropEffects.Copy);
-            MethodInfo drop = formType.GetMethod("OnDragDrop", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+            MethodInfo drop = formType.GetMethod("OnDragDrop", BindingFlags.NonPublic | BindingFlags.Instance, null, new[] { typeof(object), typeof(DragEventArgs) }, null);
             drop.Invoke(form, new object[] { form, args });
             object pathBox = GetField(formType, form, "pathBox");
             object detectedEngineLabel = GetField(formType, form, "detectedEngineLabel");

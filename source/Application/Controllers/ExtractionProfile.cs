@@ -15,26 +15,49 @@ namespace RpgmvpConverterWinForms
         Recovery
     }
 
+    /// <summary>
+    /// Extraction profile definition. Maps a profile kind to display names and
+    /// mode strings for Unity, Java, and loose-resource extraction.
+    /// </summary>
     internal sealed class ExtractionProfile
     {
+        /// <summary>
+        /// Creates a new extraction profile.
+        /// </summary>
+        /// <param name="kind">Profile kind.</param>
+        /// <param name="displayName">Human-readable display name.</param>
         private ExtractionProfile(ExtractionProfileKind kind, string displayName)
         {
             Kind = kind;
             DisplayName = displayName;
         }
 
+        /// <summary>Profile kind.</summary>
         public ExtractionProfileKind Kind { get; private set; }
+        /// <summary>Human-readable display name.</summary>
         public string DisplayName { get; private set; }
 
+        /// <summary>Whether this is the Images-only profile.</summary>
         public bool IsImagesOnly { get { return Kind == ExtractionProfileKind.ImagesOnly; } }
+        /// <summary>Whether this is an Images+Video profile.</summary>
         public bool IsImagesVideo { get { return Kind == ExtractionProfileKind.AutoImagesVideo || Kind == ExtractionProfileKind.ImagesVideo; } }
+        /// <summary>Whether this is Images+Video+Audio profile.</summary>
         public bool IsImagesVideoAudio { get { return Kind == ExtractionProfileKind.ImagesVideoAudio; } }
+        /// <summary>Whether this is Text-only profile.</summary>
         public bool IsTextOnly { get { return Kind == ExtractionProfileKind.TextOnly; } }
+        /// <summary>Whether this is Images+Text profile.</summary>
         public bool IsImagesText { get { return Kind == ExtractionProfileKind.ImagesText; } }
+        /// <summary>Whether this is Everything profile.</summary>
         public bool IsEverything { get { return Kind == ExtractionProfileKind.Everything; } }
+        /// <summary>Whether this is Diagnostics-only profile.</summary>
         public bool IsDiagnosticsOnly { get { return Kind == ExtractionProfileKind.DiagnosticsOnly; } }
+        /// <summary>Whether this is Recovery profile.</summary>
         public bool IsRecovery { get { return Kind == ExtractionProfileKind.Recovery; } }
 
+        /// <summary>
+        /// Resolves the Unity extraction mode string for this profile.
+        /// </summary>
+        /// <param name="unityComboIndex">Selected Unity combo index.</param>
         public string UnityMode(int unityComboIndex)
         {
             if (IsEverything) return "all";
@@ -54,6 +77,10 @@ namespace RpgmvpConverterWinForms
             }
         }
 
+        /// <summary>
+        /// Resolves the Java extraction mode string for this profile.
+        /// </summary>
+        /// <param name="javaComboIndex">Selected Java combo index.</param>
         public string JavaMode(int javaComboIndex)
         {
             if (IsEverything) return "all";
@@ -70,6 +97,10 @@ namespace RpgmvpConverterWinForms
             }
         }
 
+        /// <summary>
+        /// Resolves the loose-resource collection mode string for this profile.
+        /// </summary>
+        /// <param name="looseComboIndex">Selected loose-mode combo index.</param>
         public string LooseMode(int looseComboIndex)
         {
             if (IsEverything) return "all";
@@ -86,6 +117,11 @@ namespace RpgmvpConverterWinForms
             }
         }
 
+        /// <summary>
+        /// Creates an <see cref="ExtractionProfile"/> from a UI combo index.
+        /// </summary>
+        /// <param name="selectedIndex">Selected profile index.</param>
+        /// <param name="displayName">Display name (auto-generated if null/empty).</param>
         public static ExtractionProfile FromIndex(int selectedIndex, string displayName)
         {
             ExtractionProfileKind kind;

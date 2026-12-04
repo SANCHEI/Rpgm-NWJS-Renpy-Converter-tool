@@ -11,3 +11,4 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyVersion("2.5.7.0")]
 [assembly: AssemblyFileVersion("2.5.7.0")]
 [assembly: AssemblyInformationalVersion("2.5.7")]
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("TestRunner")]
