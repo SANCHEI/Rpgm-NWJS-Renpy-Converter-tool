@@ -30,9 +30,15 @@ Design notes:
        flipping, and is left as-is by default (Vulkan top-left origin).
      - PVR3 files carrying the legacy 0x10000 "vertically flipped" flag
        are already top-down and are not flipped again.
+ * BC6H float payloads (DDS DXGI 95/96, KTX1 GL 0x8E8E/0x8E8F, KTX2
+   vkFormat 143/144, PVR3 code 14) are decoded with texture2ddecoder's
+   decode_bc6.  That decoder always treats the block as UF16 (unsigned),
+   so SF16 containers decode best-effort; the decoded HDR values are
+   tone-mapped into an 8-bit sRGB PNG preview and the raw BC6H block
+   bytes are kept as a <stem>.bc6h.bin companion file.
  * CRN/CRND payloads inside .dds and .crn files need a different decoder
    (crunch) and are skipped with a WARN, like the other unsupported
-   formats (BC6H float, BasisLZ KTX2, ...).
+   formats (BasisLZ KTX2, ...).
 """
 from __future__ import print_function
 
@@ -206,6 +212,32 @@ def _decode_bc2(data, width, height):
     return bytes(buf)
 
 
+def _decode_bc6h(data, width, height):
+    """BC6H half-float HDR -> tone-mapped 8-bit BGRA preview.
+
+    texture2ddecoder.decode_bc6 always decodes as UF16 (signed SF16 files
+    come out best-effort, with any sign bits interpreted as magnitude) and
+    returns BGRA bytes already scaled linearly to 0..255 with HDR values
+    above 1.0 clamped.  PNG is 8-bit, so this preview applies a gamma
+    1/2.2 tonemap per RGB channel (the classic linear -> sRGB
+    approximation: srgb = clamp(v, 0, 1) ** (1/2.2)); white stays white
+    and mid-tones read correctly on a display that expects sRGB.  The
+    untouched source blocks are preserved by the caller as .bc6h.bin.
+    """
+    buf = bytearray(_decode_block_codec(data, width, height, "decode_bc6"))
+    inverse_gamma = 1.0 / 2.2
+    for i in range(0, len(buf), 4):
+        for c in (0, 1, 2):
+            value = buf[i + c] / 255.0
+            if value <= 0.0:
+                continue
+            tonemapped = round(255.0 * (value ** inverse_gamma))
+            if tonemapped > 255:
+                tonemapped = 255
+            buf[i + c] = tonemapped
+    return bytes(buf)
+
+
 def _decode_etc1(data, width, height):
     return _decode_block_codec(data, width, height, "decode_etc1")
 
@@ -295,6 +327,8 @@ def _build_image(codec, data, width, height, flip, block=None):
     """Decode level-0 payload bytes into a PIL RGBA image."""
     if codec == "bc2":
         buf = _decode_bc2(data, width, height)
+    elif codec == "bc6h":
+        buf = _decode_bc6h(data, width, height)
     elif codec == "astc":
         if not block:
             raise ValueError("ASTC requires a block size")
@@ -405,7 +439,9 @@ def _dds_dxgi_codec(dxgi):
     if dxgi in (83, 84):
         return "bc5", None
     if dxgi in (95, 96):
-        raise ValueError("BC6H float is not supported")
+        # BC6H_SF16 / BC6H_UF16: decode_bc6 treats both as unsigned
+        # half-float (best effort for the signed variant).
+        return "bc6h", None
     if dxgi in (98, 99):
         return "bc7", None
     if dxgi in (28, 29):
@@ -477,7 +513,7 @@ def _level0_payload_size(codec, width, height, block=None):
 def _block_bytes(codec, block_w, block_h):
     if codec in ("bc1", "bc4", "etc1", "etc2_rgb", "etc2_rgba1", "eac_r11"):
         return 8
-    if codec in ("bc3", "bc2", "bc5", "bc7", "etc2_rgba8", "eac_rg11"):
+    if codec in ("bc3", "bc2", "bc5", "bc6h", "bc7", "etc2_rgba8", "eac_rg11"):
         return 16
     return (block_w * block_h * 16) // 128  # ASTC: 16 bytes per block
 
@@ -502,8 +538,8 @@ GL_FORMAT_CODECS = {
     0x8DBE: ("bc5", None),          # COMPRESSED_SIGNED_RG_RGTC2
     0x8E8C: ("bc7", None),          # COMPRESSED_RGBA_BPTC_UNORM
     0x8E8D: ("bc7", None),          # COMPRESSED_SRGB_ALPHA_BPTC_UNORM
-    0x8E8E: (None, None),           # BC6H signed float
-    0x8E8F: (None, None),           # BC6H unsigned float
+    0x8E8E: ("bc6h", None),         # COMPRESSED_RGB_BPTC_SIGNED_FLOAT
+    0x8E8F: ("bc6h", None),         # COMPRESSED_RGB_BPTC_UNSIGNED_FLOAT
     0x8D64: ("etc1", None),         # GL_ETC1_RGB8_OES
     0x88EE: ("etc1", None),         # GL_ETC1_SRGB8_NV
     0x9270: ("eac_r11", None),      # COMPRESSED_R11_EAC
@@ -563,7 +599,7 @@ def parse_ktx1(data):
     elif internal_format in GL_FORMAT_CODECS:
         codec, block = GL_FORMAT_CODECS[internal_format]
         if codec is None:
-            raise ValueError("BC6H float is not supported")
+            raise ValueError("unsupported compressed KTX1 format")
     elif gl_type == 0x1401 and gl_format in (0x1907, 0x1908, 0x80E1):
         # Uncompressed UNSIGNED_BYTE RGB(A)/BGRA base level.
         codec = "raw_rgba8" if gl_format == 0x1908 else (
@@ -614,7 +650,7 @@ VK_FORMAT_CODECS = {
     137: ("bc3", None), 138: ("bc3", None),
     139: ("bc4", None), 140: ("bc4", None),
     141: ("bc5", None), 142: ("bc5", None),
-    143: (None, None), 144: (None, None),   # BC6H float
+    143: ("bc6h", None), 144: ("bc6h", None),  # BC6H SF16/UF16
     145: ("bc7", None), 146: ("bc7", None),
     147: ("etc2_rgb", None), 148: ("etc2_rgb", None),
     149: ("etc2_rgba1", None), 150: ("etc2_rgba1", None),
@@ -681,7 +717,7 @@ def parse_ktx2(data):
     elif vk_format in VK_FORMAT_CODECS:
         codec, block = VK_FORMAT_CODECS[vk_format]
         if codec is None:
-            raise ValueError("BC6H float is not supported")
+            raise ValueError("unsupported compressed KTX2 format")
     if codec is None:
         raise ValueError("unsupported KTX2 vkFormat %d" % vk_format)
     expected = _level0_payload_size(codec, width, height, block)
@@ -739,7 +775,7 @@ PVR3_CODECS = {
     11: ("bc3", None),           # DXT5 / BC3
     12: ("bc4", None),           # BC4
     13: ("bc5", None),           # BC5
-    14: (None, None),            # BC6H float
+    14: ("bc6h", None),          # BC6H float
     15: ("bc7", None),           # BC7
     22: ("etc2_rgb", None),      # ETC2 RGB
     23: ("etc2_rgba8", None),    # ETC2 RGBA
@@ -775,7 +811,7 @@ def parse_pvr3(data):
     elif pixel_format in PVR3_CODECS:
         codec, block = PVR3_CODECS[pixel_format]
         if codec is None:
-            raise ValueError("PVRTC-II / BC6H PVR3 payload is not supported")
+            raise ValueError("PVRTC-II PVR3 payload is not supported")
     else:
         raise ValueError("unsupported PVR3 pixel format %d" % pixel_format)
     expected = _level0_payload_size(codec, width, height, block)
@@ -877,12 +913,15 @@ PARSERS = {
 }
 
 
-def decode_container(name, data):
+def decode_container(name, data, info_out=None):
     """Decode one container into a PIL RGBA image or raise ValueError.
 
     'name' is the lowercase file extension without the dot
     ('dds', 'ktx', 'ktx2', 'pvr', 'pkm', 'astc').  Only the base level
-    (mip 0, layer 0, face 0) is decoded.
+    (mip 0, layer 0, face 0) is decoded.  When 'info_out' is a list, the
+    parsed container description (width, height, codec, raw level-0
+    payload, ...) is appended to it so callers can keep companion data
+    such as the raw BC6H blocks.
     """
     parser = PARSERS.get(name)
     if parser is None:
@@ -890,6 +929,8 @@ def decode_container(name, data):
             raise ValueError("CRN payload needs the crunch decoder")
         raise ValueError("unsupported container %r" % name)
     info = parser(data)
+    if info_out is not None:
+        info_out.append(info)
     return _level0_image(info["codec"], info["data"], info["width"], info["height"],
                          info["flip"], info.get("block"))
 
@@ -932,14 +973,24 @@ def convert_file(path):
             os.remove(target)
     except Exception:
         pass
+    info_box = []
     try:
-        image = decode_container(name, data)
+        image = decode_container(name, data, info_box)
     except ValueError as exc:
         log_warn(os.path.basename(path) + ": " + str(exc))
         return 0, 0, 0, 1
     except Exception as exc:
         log_warn(os.path.basename(path) + ": decode failed: " + str(exc))
         return 0, 0, 0, 1
+    # BC6H payloads are HDR: the PNG is a tone-mapped preview, so keep the
+    # raw BC6H blocks next to it as <stem>.bc6h.bin so nothing is lost.
+    if info_box and info_box[0].get("codec") == "bc6h":
+        try:
+            companion = os.path.splitext(path)[0] + ".bc6h.bin"
+            with open(companion, "wb") as handle:
+                handle.write(info_box[0]["data"])
+        except Exception as exc:
+            log_warn(os.path.basename(path) + ": BC6H companion write failed: " + str(exc))
     try:
         image.save(target, "PNG", compress_level=PNG_COMPRESSION_LEVEL)
     except Exception as exc:

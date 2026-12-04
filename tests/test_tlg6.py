@@ -77,6 +77,69 @@ def _med(pa, pb, pc):
     return (pa + pb - pc) & 0xFF
 
 
+def lzss_compress(data):
+    # Greedy encoder for the TLG5 modified LZSS consumed by
+    # TVPTLG5DecompressSlide: one flag byte per 8 items, LSB first;
+    # bit 0 = literal, bit 1 = back reference stored as a 12-bit absolute
+    # dictionary position plus a 4-bit length-3 nibble, with one extra
+    # byte (length - 18) when the nibble is 15. The dictionary is the
+    # zero-initialized 4096-byte ring the decoder starts from; references
+    # only reach positions already written.
+    out = bytearray()
+    text = bytearray(4096)
+    wpos = 0
+    i = 0
+    n = len(data)
+    while i < n:
+        flag = 0
+        group = bytearray()
+        for bit in range(8):
+            if i >= n:
+                break
+            best_len = 0
+            best_dist = 0
+            limit = min(273, n - i)
+            if limit >= 3:
+                for dist in range(1, min(wpos, 4096) + 1):
+                    length = 0
+                    while length < limit:
+                        # overlapping references: for length >= dist the
+                        # decoder rereads bytes the copy itself just wrote,
+                        # which are the matched prefix bytes of the input
+                        if length < dist:
+                            expected = text[(wpos - dist + length) & 0xFFF]
+                        else:
+                            expected = data[i + length - dist]
+                        if expected != data[i + length]:
+                            break
+                        length += 1
+                    if length > best_len:
+                        best_len, best_dist = length, dist
+                        if best_len == limit:
+                            break
+            if best_len >= 3:
+                flag |= 1 << bit
+                position = (wpos - best_dist) & 0xFFF
+                group.append(position & 0xFF)
+                if best_len - 3 <= 14:
+                    group.append((position >> 8) | ((best_len - 3) << 4))
+                else:
+                    group.append((position >> 8) | (15 << 4))
+                    group.append(best_len - 18)
+                for length in range(best_len):
+                    text[wpos & 0xFFF] = text[(wpos - best_dist + length) & 0xFFF]
+                    wpos += 1
+                i += best_len
+            else:
+                group.append(data[i])
+                text[wpos & 0xFFF] = data[i]
+                wpos += 1
+                i += 1
+        out.append(flag)
+        out += group
+    return bytes(out)
+
+
 class BitWriter(object):
     """LSB-first bit writer matching the krkrz TLG6BitStream."""
 
@@ -122,6 +185,40 @@ class BitWriter(object):
             self.put(1, 1)
             self.put(m, k)
 
+    def put_channel_gamma(self, values):
+        # entropy method 1: run-length structure of CompressValuesGolomb,
+        # each signed value Elias-gamma coded via m = 2e-1 / -2e-2 (m + 1)
+        self.put(1 if values and values[0] != 0 else 0, 1)
+        i = 0
+        while i < len(values):
+            if values[i]:
+                run = []
+                while i < len(values) and values[i]:
+                    run.append(values[i])
+                    i += 1
+                self.put_gamma(len(run))
+                for e in run:
+                    self.put_gamma((2 * e - 1 if e > 0 else -2 * e - 2) + 1)
+            else:
+                zero_run = 0
+                while i < len(values) and not values[i]:
+                    zero_run += 1
+                    i += 1
+                self.put_gamma(zero_run)
+        return self.bit_length()
+
+    def put_channel_raw(self, values):
+        # entropy method 3: one signed byte per value, byte aligned
+        self.buf += bytes(value & 0xFF for value in values)
+        self.bit = 0
+        return self.bit_length()
+
+    def put_channel_lzss(self, values):
+        # entropy method 2: TLG5 modified LZSS over the method 3 bytes
+        self.buf = bytearray(lzss_compress(bytes(value & 0xFF for value in values)))
+        self.bit = 0
+        return self.bit_length()
+
     def put_channel(self, values):
         # krkrz CompressValuesGolomb, with the shared adaptive a/n state.
         self.put(1 if values and values[0] != 0 else 0, 1)
@@ -156,15 +253,32 @@ class BitWriter(object):
         return self.bit_length()
 
 
-def encode_tlg6(width, height, pixels, colors, filters):
+def encode_tlg6(width, height, pixels, colors, filters, methods=None):
     """Encode a BGRA bytearray as a TLG6 stream.
 
     ``filters`` gives (chroma mode, 0=MED/1=AVG) per block in row-major order.
+    ``methods`` is None (all Golomb), an int applied everywhere, or a list
+    with one per-channel method list per block-row; verified against the
+    reference decoders, the entropy method field is per block-row AND per
+    channel.
     """
     assert len(pixels) == width * height * 4
     x_count = (width - 1) // BLOCK + 1
     y_count = (height - 1) // BLOCK + 1
     assert len(filters) == x_count * y_count, "need one (ft, minp) filter per block"
+    if methods is None:
+        methods = [[0] * colors for _ in range(y_count)]
+    elif isinstance(methods, int):
+        methods = [[methods] * colors for _ in range(y_count)]
+    else:
+        methods = [[method] * colors if isinstance(method, int) else list(method)
+                   for method in methods]
+    assert len(methods) == y_count, "need one per-channel method list per block-row"
+    for row in methods:
+        assert len(row) == colors, "need one method per channel"
+        for method in row:
+            if not 0 <= method <= 3:
+                raise ValueError("Unsupported TLG6 entropy coding method: {}".format(method))
     out = bytearray(extract_xp3.TLG6)
     out.append(colors)
     out += bytes((0, 0, 0))
@@ -219,9 +333,17 @@ def encode_tlg6(width, height, pixels, colors, filters):
                 per_channel[ch].extend(blocks[ch])
         for ch in range(colors):
             writer = BitWriter()
-            bits = writer.put_channel(per_channel[ch])
+            method = methods[y // BLOCK][ch]
+            if method == 0:
+                bits = writer.put_channel(per_channel[ch])
+            elif method == 1:
+                bits = writer.put_channel_gamma(per_channel[ch])
+            elif method == 2:
+                bits = writer.put_channel_lzss(per_channel[ch])
+            else:
+                bits = writer.put_channel_raw(per_channel[ch])
             max_bits = max(max_bits, bits)
-            streams += struct.pack("<I", bits)
+            streams += struct.pack("<I", bits | (method << 30))
             streams += bytes(writer.buf)
 
     out[23:27] = struct.pack("<I", max_bits)
@@ -240,8 +362,8 @@ def decode_pixels(content):
     return image.tobytes(), image.size
 
 
-def assert_round_trip(case, width, height, pixels, colors, filters):
-    content = encode_tlg6(width, height, pixels, colors, filters)
+def assert_round_trip(case, width, height, pixels, colors, filters, methods=None):
+    content = encode_tlg6(width, height, pixels, colors, filters, methods)
     decoded, (got_width, got_height) = decode_pixels(content)
     assert (got_width, got_height) == (width, height), "{}: size mismatch".format(case)
     for i in range(width * height):
@@ -344,6 +466,81 @@ def test_gradient_33x9_bgr():
     return "gradient 33x9 BGR (mixed predictors) ok"
 
 
+def test_gamma_channel_round_trip():
+    values = [0] * 4 + [127, 127, 127, 127, -128, -1, 1, 0] + [0] * 7 + [100] * 3 + [-100] * 2 + [1, -1] * 11 + [0] * 5
+    writer = BitWriter()
+    bits = writer.put_channel_gamma(values)
+    decoded = extract_xp3._tlg6_decode_gamma_channel(bytes(writer.buf), len(values))
+    signed_decoded = [value - 256 if value >= 128 else value for value in decoded]
+    assert signed_decoded == values, "gamma channel round trip failed"
+    assert bits == writer.bit_length()
+    return "gamma channel round trip ok"
+
+
+def test_gamma_method_image():
+    # MED and AVG predictors interleaved per block, entropy method 1
+    pixels = bytearray()
+    for y in range(9):
+        for x in range(9):
+            value = (x * 29 + y * 17) & 0xFF
+            pixels += bytes((value, 0, 0, 0))
+    assert_round_trip("gamma gray", 9, 9, bytes(pixels), 1,
+                      [(0, 0), (0, 1), (0, 0), (0, 1)], 1)
+    pixels = make_pseudo_random(12, 8, 20261205, 4)
+    assert_round_trip("gamma bgra", 12, 8, pixels, 4, [(0, 0), (1, 1)], 1)
+    return "gamma method (MED and AVG filters) ok"
+
+
+def test_lzss_method_image():
+    # solid image: long (overlapping) back references incl. the 273 cap;
+    # random image: mostly literals and short matches
+    pixels = make_solid(8, 8, (30, 144, 200, 255))
+    assert_round_trip("solid lzss", 8, 8, pixels, 4, [(0, 0)], 2)
+    pixels = make_pseudo_random(16, 12, 424242, 4)
+    assert_round_trip("random lzss", 16, 12, pixels, 4,
+                      [(0, 0), (1, 1), (2, 0), (3, 1)], 2)
+    return "LZSS method (long runs + random literals) ok"
+
+
+def test_raw_method_image():
+    pixels = make_two_colors(16, 12, (10, 20, 200, 255), (250, 30, 40, 128))
+    assert_round_trip("raw two colors", 16, 12, pixels, 4,
+                      [(2, 0), (5, 1), (2, 1), (5, 0)], 3)
+    return "raw method ok"
+
+
+def test_mixed_methods_image():
+    # verified: the entropy method field is per block-row AND per channel,
+    # so a single file may mix all four methods
+    pixels = make_pseudo_random(20, 19, 777777, 4)
+    methods = [[0, 1, 2, 3], [3, 2, 1, 0], [1, 0, 3, 2]]
+    assert_round_trip("mixed methods", 20, 19, pixels, 4,
+                      [(1, 0), (2, 1), (3, 0), (4, 1), (5, 0), (6, 1),
+                       (7, 0), (8, 1), (15, 0)], methods)
+    return "mixed methods per block-row and channel ok"
+
+
+def expect_call_value_error(case, function):
+    try:
+        function()
+    except ValueError:
+        return
+    raise AssertionError("{}: expected ValueError".format(case))
+
+
+def test_invalid_method():
+    # the on-disk method field is only 2 bits wide, so values > 3 can only
+    # reach the internal decoder; both sides must reject them
+    for method in (4, 5, 7):
+        expect_call_value_error(
+            "decoder method {}".format(method),
+            lambda m=method: extract_xp3._tlg6_decode_channel(b"\x00" * 8, 8, m))
+    expect_call_value_error(
+        "encoder method 4",
+        lambda: encode_tlg6(8, 8, make_solid(8, 8, (5, 6, 7, 255)), 4, [(0, 0)], 4))
+    return "invalid entropy methods rejected ok"
+
+
 def test_tlg0_wrapper():
     pixels = make_solid(4, 4, (1, 2, 3, 255))
     payload = encode_tlg6(4, 4, pixels, 4, [(0, 0)])
@@ -377,13 +574,15 @@ def test_error_handling():
     bad = bytearray(content)
     bad[12] = 1
     expect_value_error("data flag", bytes(bad))
-    # unsupported entropy coding method
+    # entropy method field switched to 3 (raw): the stored byte count
+    # (bit_length without the method bits) is far shorter than the raw
+    # payload the channel requires
     bad = bytearray(content)
     position = 27
     filter_size = struct.unpack_from("<I", bad, position)[0]
     stream_start = position + 4 + filter_size
-    bad[stream_start] |= 0x40  # method bits -> 1 (gamma, unsupported)
-    expect_value_error("entropy method", bytes(bad))
+    bad[stream_start + 3] |= 0xC0
+    expect_value_error("raw method truncated", bytes(bad))
     # huge filter size -> truncated
     bad = bytearray(content)
     struct.pack_into("<I", bad, 27, 0xFFFFFF)
@@ -394,12 +593,18 @@ def test_error_handling():
 def main():
     cases = [
         test_golomb_channel_round_trip,
+        test_gamma_channel_round_trip,
         test_solid_8x8_bgra,
         test_two_colors_16x12_bgra,
         test_grayscale,
         test_multiblock_20x19_bgr,
         test_stress_23x17_bgra,
         test_gradient_33x9_bgr,
+        test_gamma_method_image,
+        test_lzss_method_image,
+        test_raw_method_image,
+        test_mixed_methods_image,
+        test_invalid_method,
         test_tlg0_wrapper,
         test_error_handling,
     ]

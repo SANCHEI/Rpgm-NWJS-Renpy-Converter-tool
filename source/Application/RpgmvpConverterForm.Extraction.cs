@@ -75,7 +75,7 @@ namespace RpgmvpConverterWinForms
             if (engine == GameEngine.Unreal)
             {
                 var unrealExtractor = new PythonUnrealPakExtractor();
-                if (!unrealExtractor.CanExtract(rootPath))
+                if (!unrealExtractor.CanExtract(rootPath) && !HasIoStoreArchives(rootPath))
                 {
                     WriteLog("No Unreal PAK archives found.");
                     return;
@@ -85,13 +85,14 @@ namespace RpgmvpConverterWinForms
                 if (!await TryResetExtractionRootForOutputAsync(outputDir)) return;
                 SetExternalRunningState(true, "Unreal experimental");
                 WriteLog("Unreal PAK extraction started");
+                string optionalKey = keyBox.Text.Trim();
 
                 OperationResult result;
                 try
                 {
                     result = await Task.Run(delegate
                     {
-                        return RunUnrealExtraction(rootPath, outputDir, unrealExtractor);
+                        return RunUnrealExtraction(rootPath, outputDir, unrealExtractor, optionalKey);
                     });
                 }
                 catch (Exception ex)
@@ -932,14 +933,95 @@ namespace RpgmvpConverterWinForms
                 DateTime.UtcNow - start);
         }
 
-        private OperationResult RunUnrealExtraction(string rootPath, string outputDir, PythonUnrealPakExtractor extractor)
+        private OperationResult RunUnrealExtraction(string rootPath, string outputDir, PythonUnrealPakExtractor extractor, string optionalKey)
         {
             DateTime start = DateTime.UtcNow;
             Directory.CreateDirectory(outputDir);
             UnrealPakExtractionResult total = extractor.ExtractArchive(rootPath, outputDir, delegate(string line) { SafeLog(line); });
-            return new OperationResult("Unreal experimental", outputDir,
+            OperationResult result = new OperationResult("Unreal experimental", outputDir,
                 total.Extracted, total.Bytes, total.Errors, 0, total.Skipped,
                 DateTime.UtcNow - start);
+            if (!HasIoStoreArchives(rootPath)) return result;
+            OperationResult ioStore = RunIoStoreExtraction(rootPath, outputDir, optionalKey);
+            return new OperationResult("Unreal experimental", outputDir,
+                result.Extracted + ioStore.Extracted, result.Bytes + ioStore.Bytes,
+                result.Errors + ioStore.Errors, result.Renamed + ioStore.Renamed,
+                result.Skipped + ioStore.Skipped,
+                DateTime.UtcNow - start);
+        }
+
+        private static bool HasIoStoreArchives(string rootPath)
+        {
+            try
+            {
+                return Directory.EnumerateFiles(rootPath, "*.utoc", SearchOption.AllDirectories).Any();
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private OperationResult RunIoStoreExtraction(string rootPath, string outputDir, string optionalKey)
+        {
+            DateTime start = DateTime.UtcNow;
+            Directory.CreateDirectory(outputDir);
+            string scriptPath = PortableRuntime.CreateSessionFilePath("extract_iostore.py");
+            File.WriteAllText(scriptPath, EmbeddedScripts.ReadText("RpgmvpConverterWinForms.scripts.extract_iostore.py"), new UTF8Encoding(false));
+
+            int extracted = 0;
+            long bytes = 0;
+            int errors = 0;
+            int renamed = 0;
+            int skipped = 0;
+
+            ProcessStartInfo psi = CreatePythonProcessInfo();
+            psi.Arguments = QuoteArg(scriptPath);
+            psi.EnvironmentVariables["GAME_PATH"] = rootPath;
+            psi.EnvironmentVariables["OUTPUT_PATH"] = outputDir;
+            psi.EnvironmentVariables["OPTIONAL_KEY"] = optionalKey;
+
+            int exitCode = RunExternalProcess(psi, delegate(string line)
+            {
+                if (line.StartsWith("TOTAL:", StringComparison.Ordinal))
+                {
+                    int total = ParseInt(line, 1);
+                    BeginUi(delegate
+                    {
+                        progressBar.Maximum = Math.Max(total, 1);
+                        progressBar.Value = 0;
+                        statusLabel.Text = "Unreal IoStore: found " + total + " container(s)";
+                    });
+                }
+                else if (line.StartsWith("PROGRESS:", StringComparison.Ordinal))
+                {
+                    int processed = ParseInt(line, 1);
+                    int total = ParseInt(line, 2);
+                    long currentBytes = ParseLong(line, 3);
+                    BeginUi(delegate
+                    {
+                        progressBar.Maximum = Math.Max(total, 1);
+                        progressBar.Value = Math.Min(processed, progressBar.Maximum);
+                        statusLabel.Text = "Unreal IoStore: " + processed + " / " + total;
+                        statsLabel.Text = "Containers: " + processed + " / " + total + " | Size: " + FormatBytes(currentBytes);
+                    });
+                }
+                else if (line.StartsWith("RESULT:", StringComparison.Ordinal))
+                {
+                    extracted = ParseInt(line, 1);
+                    bytes = ParseLong(line, 2);
+                    errors = ParseInt(line, 3);
+                    renamed = ParseInt(line, 4);
+                    skipped = ParseInt(line, 5);
+                }
+                else
+                {
+                    SafeLog(line);
+                }
+            });
+
+            if (exitCode != 0 && errors == 0) errors = 1;
+            return new OperationResult("Unreal IoStore", outputDir, extracted, bytes, errors, renamed, skipped, DateTime.UtcNow - start);
         }
 
         private OperationResult RunHspExtraction(string inputPath, string outputDir)
@@ -1476,6 +1558,7 @@ namespace RpgmvpConverterWinForms
             int renamed = 0;
             int skipped = 0;
             List<string> diagnostics = new List<string>();
+            HashSet<string> zipCryptoEntries = ZipPasswordRecovery.FindZipCryptoEntryNames(archivePath);
             using (FileStream stream = File.OpenRead(archivePath))
             using (ZipArchive archive = new ZipArchive(stream, ZipArchiveMode.Read))
             {
@@ -1511,6 +1594,31 @@ namespace RpgmvpConverterWinForms
                     if (!overwriteExisting)
                         destination = GetUniqueFilePath(destination, out collision);
                     Directory.CreateDirectory(Path.GetDirectoryName(destination));
+                    // ZipCrypto interception happens before entry.Open(): the
+                    // framework ZipArchive reader does not refuse encrypted
+                    // entries, it hands back ciphertext or a corrupt deflate
+                    // stream, which would silently extract garbage. Passwords
+                    // are recovered from the game's own config files (same
+                    // discovery pattern as the RPGM key scan); without a
+                    // found password the protected-entry diagnostic stays.
+                    if (zipCryptoEntries.Contains(entry.FullName))
+                    {
+                        string recoveredPassword;
+                        if (ZipPasswordRecovery.TryRecoverEntry(archivePath, entry.FullName, destination, out recoveredPassword))
+                        {
+                            extracted++;
+                            bytes += SafeFileLength(destination);
+                            if (collision) renamed++;
+                            if (extractedPaths != null) extractedPaths.Add(destination);
+                            SafeLog("Archive entry recovered with ZipCrypto password: " + entry.FullName);
+                            continue;
+                        }
+                        skipped++;
+                        diagnostics.Add(DiagnosticZipLine(archivePath, entry.FullName,
+                            "ZipCrypto-encrypted entry: password recovery failed (protected)"));
+                        SafeLog("Archive entry skipped (encrypted): " + entry.FullName);
+                        continue;
+                    }
                     try
                     {
                         using (Stream input = entry.Open())

@@ -453,6 +453,37 @@ def assert_unity_text_asset_and_atlas_helpers(temp):
     assert module.merge_sprite_hints(name_map) is None
     assert len(module.GLOBAL_SPRITE_HINTS["ui"]) == 2
 
+    module.GLOBAL_SPRITE_HINTS.clear()
+    module.addressable_bundle_assets.clear()
+    module.merge_sprite_hints(
+        {"ui": [{"name": "heart", "rect": {"x": 0.0, "y": 32.0, "width": 16.0, "height": 16.0}}]},
+        "bundle_a",
+    )
+    module.merge_sprite_hints(
+        {"ui": [{"name": "heart2", "rect": {"x": 0.0, "y": 32.0, "width": 16.0, "height": 16.0}}]},
+        "bundle_b",
+    )
+    module.addressable_bundle_assets["bundle_a"] = {"Assets/UI/heart.png"}
+    module.addressable_bundle_assets["bundle_b"] = {"Assets/Enemy/star.png"}
+    module.addressable_bundle_assets["bundle_t"] = {"Assets/UI/heart.png"}
+    picked = module.select_sprite_hints("ui", "bundle_t", (64, 48))
+    assert [item["bundle"] for item in picked] == ["bundle_a"]
+    picked_any = module.select_sprite_hints("ui", "zzz", (64, 48))
+    assert sorted(item["bundle"] for item in picked_any) == ["bundle_a", "bundle_b"]
+
+    catalog_dir = temp / "aa-cat" / "StreamingAssets" / "aa"
+    catalog_dir.mkdir(parents=True, exist_ok=True)
+    payload = '{"m_InternalIds": ["data/bundle_ui.bundle"], "m_Keys": ["Assets/UI/heart.png", "Assets/UI/star.png"]}'
+    (catalog_dir / "catalog.json").write_text(payload, encoding="utf-8")
+    old_game_path = module.GAME_PATH
+    module.GAME_PATH = str(temp)
+    try:
+        module.load_addressable_labels()
+    finally:
+        module.GAME_PATH = old_game_path
+    assert "bundle_ui" in module.addressable_labels
+    assert "Assets/UI/heart.png" in module.addressable_bundle_assets.get("bundle_ui", set())
+
 
 def build_unreal(path, data):
     pak = PakFile()

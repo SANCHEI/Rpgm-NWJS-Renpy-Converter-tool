@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.5.9 - 2026-12-04
+- New Unreal IoStore engine path: `.utoc`/`.ucas` containers now extract per-package payloads (`.uasset`/`.ubulk`/`.uptnl`/`.upack`) with a `manifest.tsv` per container, honoring the directory index names, all compression method names (Store, Zlib, Gzip, Oodle, Zstd, LZ4, Brotli) and AES-256-ECB with a supplied or discovered key. TOC v10 (AES-CTR), partitioned containers and non-package chunks are reported and skipped.
+- GPU texture decoder now also handles BC6H float textures (DDS DX10, KTX1/KTX2, PVR3): tone-mapped 8-bit PNG preview plus the raw block data kept as a `.bc6h.bin` companion.
+- Protected ZIP entries in the native extraction path are now recovered with traditional ZipCrypto password recovery: candidate passwords are collected from the game folder's config files, and matching entries extract normally instead of staying protected. AES-encrypted ZIP entries are still skipped.
+- GameMaker `data.win` now parses FORM/STRG/TPAG/TXTR chunks and resolves external texture pages by reference, naming them from the actual TPAG texture ids; unresolvable entries still fall back to magic sniffing.
+- KiriKiri TLG6 preview conversion now also decodes the gamma, modified-LZSS and raw entropy streams instead of only the Golomb one.
+- Unity cross-bundle sprite matching is refined with the addressables catalog: sprite hints are scoped per bundle and bundles linked through catalog entries take priority over unrelated ones.
+- CI now also runs the full check suite (Python tests, C# fixture tests and the 152-test C# suite) on every push to master, not only on pull requests.
+
 ## 2.5.8 - 2026-12-04
 - New GPU texture decoder backend: carved `.dds`, `.ktx`, `.ktx2`, `.pvr`, `.pkm` and `.astc` containers now convert to viewable `.png` files (DDS uncompressed/DXT/BC1-BC7 via DX10, KTX1/KTX2, PVRTC1, ETC1/ETC2, raw ASTC) right after signature recovery, including the Android APK carve path. CRN/CRND, BC6H float and PVRTC-II stay as original files with a warning.
 - GameMaker external texture pages: loose numbered/extensionless pages that are actually QOI/BZ2QOI containers are now sniffed by magic and converted to PNG with a raw companion saved; valid PNGs hidden behind wrong extensions are recovered as `.png`. The extractor protocol now reports the standard 5-field result.

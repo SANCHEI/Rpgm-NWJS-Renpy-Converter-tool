@@ -43,7 +43,8 @@ $testSources = @(
     (Join-Path $PSScriptRoot "DirectoryWalkerTests.cs"),
     (Join-Path $PSScriptRoot "EngineDetectorTests.cs"),
     (Join-Path $PSScriptRoot "ExtractionOrchestratorTests.cs"),
-    (Join-Path $PSScriptRoot "GalleryIndexerTests.cs")
+    (Join-Path $PSScriptRoot "GalleryIndexerTests.cs"),
+    (Join-Path $PSScriptRoot "ZipPasswordRecoveryTests.cs")
 )
 foreach ($path in $testSources) {
     if (-not (Test-Path -LiteralPath $path)) {

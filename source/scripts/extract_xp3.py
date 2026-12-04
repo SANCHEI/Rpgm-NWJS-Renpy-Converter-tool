@@ -227,6 +227,23 @@ def decode_tlg5(content):
 # TLG6 reference: krkrz tlg-wic-codec libtlg (LoadTLG.cpp, tvpgl.c) and
 # krkrz visual/SaveTLG6.cpp; cross-checked against morkt/GARbro
 # ArcFormats/KiriKiri/ImageTLG.cs and vn-tools/tlg2png.
+#
+# Entropy coding method field (verified against krkrz visual/LoadTLG.cpp,
+# tlg-wic-codec libtlg/LoadTLG.cpp and GARbro ImageTLG.cs): the two most
+# significant bits of every per-block-row per-channel bit_length word are
+# method = (bit_length >> 30) & 3 with bit_length &= 0x3fffffff --
+# 00 = Golomb, 01 = gamma, 10 = modified LZSS, 11 = raw. The field is read
+# once per (8-row band, channel), so methods may differ per block-row AND
+# per channel. No reference implementation decodes anything but Golomb:
+# krkrz and libtlg raise "Unsupported entropy coding method" and GARbro
+# throws InvalidFormatException for methods 1-3, and both encoders
+# (krkrz visual/SaveTLG6.cpp, libtlg TLG6Saver.cpp) always write method 0
+# while rejecting bit lengths >= 0x40000000. The layouts used below for
+# methods 1-3 are therefore this tool's documented interpretation, built
+# only from primitives the references do define (TLG6BitStream::PutGamma,
+# the CompressValuesGolomb signed mapping, TVPTLG5DecompressSlide); they
+# round-trip byte-exactly with our own encoder but cannot be verified
+# against a third-party producer, because none is known to exist.
 TLG6_BLOCK_SIZE = 8
 TLG6_GOLOMB_COMPRESSED = (
     (3, 7, 15, 27, 63, 108, 223, 448, 130),
@@ -376,6 +393,84 @@ def _tlg6_decode_golomb_channel(bit_pool, pixel_count):
     return values
 
 
+def _tlg6_read_gamma(pool, state):
+    # Elias gamma value as written by krkrz TLG6BitStream::PutGamma
+    # (tlg-wic-codec libtlg/TLG6BS.h): q zero bits, a 1 bit, then the
+    # q low bits of the value.
+    q = _tlg6_leading_zeros(pool, state, 1 << 30)
+    _tlg6_bit_skip(pool, state, q)
+    if _tlg6_bit_read(pool, state, 1) != 1:
+        raise ValueError("TLG6 gamma stream is truncated.")
+    return (1 << q) + _tlg6_bit_read(pool, state, q)
+
+
+def _tlg6_decode_gamma_channel(bit_pool, pixel_count):
+    # Entropy method 1 ("gamma"): the references name this method but none
+    # implements it, so this is the documented interpretation of this tool:
+    # the run-length stream structure of the Golomb method (initial
+    # zero/nonzero state bit, gamma-coded zero runs, gamma-coded nonzero
+    # runs) with each signed delta Elias-gamma coded through the shared
+    # mapping m = 2e - 1 (e > 0) / m = -2e - 2 (e < 0), coding m + 1.
+    pool = bytes(bit_pool) + bytes(8)
+    state = [0, 1]
+    zero = 0 if (pool[0] & 1) else 1
+    values = []
+    filled = 0
+    while filled < pixel_count:
+        count = _tlg6_read_gamma(pool, state)
+        if filled + count > pixel_count:
+            raise ValueError("TLG6 gamma run overflows the block.")
+        if zero:
+            values.extend([0] * count)
+        else:
+            for _ in range(count):
+                m = _tlg6_read_gamma(pool, state) - 1
+                if m & 1:
+                    values.append((m >> 1) + 1)
+                else:
+                    values.append(255 - (m >> 1))
+        zero ^= 1
+        filled += count
+    return values
+
+
+def _tlg6_decode_lzss_channel(bit_pool, pixel_count):
+    # Entropy method 2 ("modified LZSS"): named but unimplemented in every
+    # reference decoder; interpreted here as the TLG5 modified LZSS
+    # (TVPTLG5DecompressSlide, the same decompressor libtlg already uses
+    # for TLG6 chroma filter types) packing the raw byte stream of the
+    # same signed delta values that method 3 stores, with a fresh zeroed
+    # 4096-byte dictionary for each channel block.
+    values = lzss_decompress([bytearray(4096), 0], bytes(bit_pool), pixel_count)
+    return list(values)
+
+
+def _tlg6_decode_raw_channel(bit_pool, pixel_count):
+    # Entropy method 3 ("raw"): the signed delta values stored one byte
+    # each (two's complement), i.e. the same bytes krkrz's
+    # WRITE_ENTROPY_VALUES debug dump writes for the channel buffer.
+    if len(bit_pool) < pixel_count:
+        raise ValueError("TLG6 raw block is truncated.")
+    return list(bytes(bit_pool)[:pixel_count])
+
+
+def _tlg6_decode_channel(bit_pool, pixel_count, method):
+    # Two most significant bits of the per-block-row per-channel
+    # bit_length word (krkrz visual/LoadTLG.cpp, tlg-wic-codec
+    # libtlg/LoadTLG.cpp, GARbro ImageTLG.cs):
+    # 00 = Golomb (the only method any reference implements),
+    # 01 = gamma, 10 = modified LZSS, 11 = raw.
+    if method == 0:
+        return _tlg6_decode_golomb_channel(bit_pool, pixel_count)
+    if method == 1:
+        return _tlg6_decode_gamma_channel(bit_pool, pixel_count)
+    if method == 2:
+        return _tlg6_decode_lzss_channel(bit_pool, pixel_count)
+    if method == 3:
+        return _tlg6_decode_raw_channel(bit_pool, pixel_count)
+    raise ValueError("Unsupported TLG6 entropy coding method: {}".format(method))
+
+
 def _tlg6_med(a, b, c):
     if c >= (a if a > b else b):
         return a if a < b else b
@@ -475,12 +570,10 @@ def decode_tlg6(content):
             position += 4
             method = (bit_length >> 30) & 3
             bit_length &= 0x3FFFFFFF
-            if method != 0:
-                raise ValueError("Unsupported TLG6 entropy coding method: {}".format(method))
             byte_length = (bit_length + 7) // 8
             if position + byte_length > len(content):
                 raise ValueError("TLG6 block is truncated.")
-            values = _tlg6_decode_golomb_channel(content[position:position + byte_length], pixel_count)
+            values = _tlg6_decode_channel(content[position:position + byte_length], pixel_count, method)
             position += byte_length
             for i in range(pixel_count):
                 pixelbuf[i * 4 + c] = values[i]

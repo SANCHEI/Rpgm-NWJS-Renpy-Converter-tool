@@ -95,6 +95,167 @@ def assert_embedded_png_pixels(path):
         assert rgba.getpixel((1, 1)) == (50, 60, 70, 80)
 
 
+def tpag_entry(source_x, texture_id):
+    # UndertaleModLib UndertaleTexturePageItem: 10 uint16 coordinate fields
+    # followed by an int16 texture id, padded to 24 bytes on 4-byte aligned
+    # builds.
+    coords = (source_x, 0, 4, 1, 0, 0, 4, 1, 0, 0)
+    return struct.pack("<10HhH", *coords, texture_id, 0)
+
+
+def build_tpag_game(game_path):
+    """data.win with a FORM chunk tree: GEN8 + STRG + TPAG + TXTR.
+
+    TXTR carries three UndertaleEmbeddedTexture entries (GMS 1.x layout:
+    Scaled uint32 + blob-pointer uint32):
+      entry 0: blob pointer NULL -> EXTERNAL texture (index 0)
+      entry 1: blob pointer NULL -> EXTERNAL texture (index 1)
+      entry 2: blob pointer to an embedded fioq blob inside the TXTR chunk
+    TPAG carries three page items referencing texture ids 0, 1 and 5; id 5
+    is out of range and must fall back to magic sniffing. External texture
+    0 resolves to pages/page_2.qoi and external texture 1 to
+    pages/page_10.png by POSITION (natural-sorted sibling file list), which
+    differs from plain alphabetical order - proving the resolution runs by
+    reference index, not discovery order.
+    """
+    os.makedirs(os.path.join(game_path, "pages"))
+    embedded_blob = fioq(4, 1, T1)
+
+    # --- STRG: uint32 count + pointer list + string entries (each entry is
+    # a uint32 self-pointer, int32 length, UTF-8 bytes, NUL, padded to 4).
+    strings = ["datafiles", "page"]
+    strg_entries = []
+    for text in strings:
+        raw = text.encode()
+        entry = struct.pack("<Ii", 0, len(raw)) + raw + b"\x00"
+        entry += b"\x00" * ((-len(entry)) % 4)
+        strg_entries.append(entry)
+    strg_size = 4 + 4 * len(strings) + sum(len(entry) for entry in strg_entries)
+
+    # --- TPAG: uint32 count + 3 padded page items (ids 0, 1, 5).
+    tpag_payload = struct.pack("<I", 3) + tpag_entry(0, 0) + tpag_entry(4, 1) + tpag_entry(8, 5)
+    assert len(tpag_payload) == 4 + 24 * 3
+
+    # --- TXTR: uint32 count + pointer list + entries (Scaled + blob pointer)
+    # + the embedded blob, 4-byte aligned.
+    txtr_size = 4 + 4 * 3 + 3 * 8 + len(embedded_blob)
+
+    # Absolute payload offsets (FORM header 8 bytes, chunk headers 8 bytes,
+    # all chunk sizes kept 4-byte aligned).
+    gen8_payload = b"GEN8DUMMY" + b"\xEE" * 55
+    assert len(gen8_payload) == 64
+    strg_payload_offset = 8 + (8 + len(gen8_payload)) + 8
+    tpag_payload_offset = strg_payload_offset + 8 + strg_size
+    txtr_payload_offset = tpag_payload_offset + 8 + len(tpag_payload)
+    strg_entry_offsets = [strg_payload_offset + 4 + 4 * len(strings)]
+    for entry in strg_entries:
+        strg_entry_offsets.append(strg_entry_offsets[-1] + len(entry))
+    strg_entry_offsets = strg_entry_offsets[:-1]
+    strg_payload = struct.pack("<I", len(strings))
+    for text, offset in zip(strings, strg_entry_offsets):
+        strg_payload += struct.pack("<I", offset)
+    for text, offset in zip(strings, strg_entry_offsets):
+        raw = text.encode()
+        strg_payload += struct.pack("<Ii", offset, len(raw)) + raw + b"\x00"
+        strg_payload += b"\x00" * ((-(len(raw) + 1)) % 4)
+    assert len(strg_payload) == strg_size, (len(strg_payload), strg_size)
+
+    txtr_entry_offsets = [
+        txtr_payload_offset + 4 + 4 * 3 + 8 * index for index in range(3)
+    ]
+    txtr_blob_offset = txtr_payload_offset + 4 + 4 * 3 + 3 * 8
+    txtr_payload = struct.pack("<I", 3)
+    # Entry 2 points at the embedded blob; entries 0 and 1 are external.
+    blob_pointers = [0, 0, txtr_blob_offset]
+    for offset in txtr_entry_offsets:
+        txtr_payload += struct.pack("<I", offset)
+    for pointer in blob_pointers:
+        txtr_payload += struct.pack("<I", 0) + struct.pack("<I", pointer)
+    txtr_payload += embedded_blob
+    assert len(txtr_payload) == txtr_size, (len(txtr_payload), txtr_size)
+
+    form_size = (8 + len(gen8_payload)) + (8 + strg_size) + (8 + len(tpag_payload)) + (8 + txtr_size)
+    blob = b"FORM" + struct.pack("<I", form_size)
+    blob += b"GEN8" + struct.pack("<I", len(gen8_payload)) + gen8_payload
+    blob += b"STRG" + struct.pack("<I", strg_size) + strg_payload
+    blob += b"TPAG" + struct.pack("<I", len(tpag_payload)) + tpag_payload
+    blob += b"TXTR" + struct.pack("<I", txtr_size) + txtr_payload
+    assert len(blob) == 8 + form_size
+    with open(os.path.join(game_path, "data.win"), "wb") as stream:
+        stream.write(blob)
+
+    # Corrupt FORM container: must degrade gracefully, not crash.
+    with open(os.path.join(game_path, "audiogroup1.dat"), "wb") as stream:
+        stream.write(b"FORM" + struct.pack("<I", 0xFFFFFFF0) + b"JUNKJUNK")
+
+    # External texture files. page_2.qoi sorts before page_10.png only under
+    # natural (numeric) ordering - alphabetical order would swap them.
+    with open(os.path.join(game_path, "pages", "page_2.qoi"), "wb") as stream:
+        stream.write(fioq(4, 1, T1))
+    with open(os.path.join(game_path, "pages", "page_10.png"), "wb") as stream:
+        stream.write(png_2x2())
+    # Unreferenced loose QOI page: resolved by nobody, must still be
+    # converted by the magic-sniffing fallback.
+    with open(os.path.join(game_path, "texpage_0"), "wb") as stream:
+        stream.write(fioq(4, 1, T1))
+    # Ordinary loose PNG keeps the plain-copy behavior.
+    with open(os.path.join(game_path, "screenshot.png"), "wb") as stream:
+        stream.write(png_2x2())
+    with open(os.path.join(game_path, "notes.txt"), "wb") as stream:
+        stream.write(b"not an image")
+
+
+def test_tpag_reference_resolution(temp):
+    game = os.path.join(temp, "tpag-references", "game")
+    output = os.path.join(temp, "tpag-references", "output")
+    build_tpag_game(game)
+    process = run_script(game, output)
+    assert process.returncode == 0, "exit {}: {}".format(process.returncode, process.stderr)
+    extracted, byte_count, errors, renamed, skipped = parse_result(process.stdout)
+    # originals data.win(1) + broken audiogroup1.dat(1) + embedded qoi(2)
+    # + referenced qoi page(2) + referenced png page(1)
+    # + fallback-sniffed qoi(2) + plain png copy(1)
+    assert extracted == 10, process.stdout
+    assert errors == 0, process.stdout
+    assert renamed == 0, process.stdout
+    assert skipped == 0, process.stdout
+    assert byte_count > 0
+
+    # (a) External pages resolved BY REFERENCE: the output name carries the
+    # TPAG texture id, and the mapping is positional over the natural-sorted
+    # sibling list - index 0 got page_2.qoi (NOT the alphabetically-first
+    # page_10.png) and index 1 got page_10.png.
+    assert_pixels(os.path.join(output, "referenced", "data", "texture-page-0000.png"), T1PX)
+    with open(os.path.join(output, "referenced", "data", "texture-page-0000.qoi"), "rb") as stream:
+        assert stream.read() == fioq(4, 1, T1)
+    with open(os.path.join(output, "referenced", "data", "texture-page-0001.png"), "rb") as stream:
+        assert stream.read() == png_2x2()
+
+    # Claimed pages are not converted a second time by magic sniffing.
+    assert not os.path.exists(os.path.join(output, "external", "pages", "page_2.png"))
+    assert not os.path.exists(os.path.join(output, "external", "pages", "page_10.png"))
+
+    # (b) The unresolvable TPAG id 5 and the unreferenced texpage_0 fall back
+    # to the magic-sniffing path.
+    assert_pixels(os.path.join(output, "external", "texpage_0.png"), T1PX)
+    with open(os.path.join(output, "external", "texpage_0.qoi"), "rb") as stream:
+        assert stream.read() == fioq(4, 1, T1)
+    with open(os.path.join(output, "external", "screenshot.png"), "rb") as stream:
+        assert stream.read() == png_2x2()
+    assert not os.path.exists(os.path.join(output, "external", "notes.txt"))
+
+    # The embedded TXTR blob is still extracted by the magic scan.
+    assert_pixels(os.path.join(output, "embedded", "data", "texture-page-0001.png"), T1PX)
+    with open(os.path.join(output, "embedded", "data", "texture-page-0001.qoi"), "rb") as stream:
+        assert stream.read() == fioq(4, 1, T1)
+
+    # The corrupt FORM container (audiogroup1.dat) only yields its original copy.
+    assert os.path.exists(os.path.join(output, "originals", "audiogroup1.dat"))
+    assert not os.path.exists(os.path.join(output, "referenced", "audiogroup1"))
+
+    print("tpag-reference-resolution=ok")
+
+
 def build_external_layout_game(game_path):
     """data.win with embedded PNG+QOI, plus external pages in broken layouts."""
     os.makedirs(os.path.join(game_path, "textures"))
@@ -221,6 +382,7 @@ def test_empty_directory(temp):
 def main():
     temp = tempfile.mkdtemp(prefix="GameAssetTool-GmLayouts-")
     try:
+        test_tpag_reference_resolution(temp)
         test_external_layouts(temp)
         test_garbage_data_win_does_not_crash(temp)
         test_empty_directory(temp)

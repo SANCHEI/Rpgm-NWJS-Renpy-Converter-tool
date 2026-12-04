@@ -75,6 +75,7 @@ embedded_offset_cache = {}
 embedded_offset_cache_touched = set()
 MAX_EMBEDDED_CACHE_ENTRIES = int(os.environ.get("MAX_EMBEDDED_CACHE_ENTRIES", "5000") or "5000")
 addressable_labels = {}
+addressable_bundle_assets = {}
 
 
 
@@ -246,8 +247,9 @@ def address_label_score(value):
 
 
 def load_addressable_labels():
-    global addressable_labels
+    global addressable_labels, addressable_bundle_assets
     labels = {}
+    bundle_assets = {}
     catalogs = []
     try:
         for root, dirs, files in os.walk(GAME_PATH):
@@ -267,6 +269,7 @@ def load_addressable_labels():
                 data = json.load(handle)
             strings = []
             flatten_json_strings(data, strings)
+            catalog_assets = [item for item in strings if looks_like_address_label(item)]
             for index, text in enumerate(strings):
                 lower = text.lower().replace("\\", "/")
                 if ".bundle" not in lower:
@@ -281,9 +284,13 @@ def load_addressable_labels():
                     best = max(candidates, key=address_label_score)
                     labels[key] = short_component(best, key)
                     labels[bundle_name.lower()] = labels[key]
+                if bundle_assets.get(key) is None:
+                    bundle_assets[key] = set(catalog_assets)
+                    bundle_assets[bundle_name.lower()] = bundle_assets[key]
         except Exception:
             continue
     addressable_labels = labels
+    addressable_bundle_assets = bundle_assets
 
 
 def resolve_resource(file_path, source):
@@ -567,7 +574,7 @@ def collect_sprite_name_map(env):
 GLOBAL_SPRITE_HINTS = {}
 
 
-def merge_sprite_hints(mapping):
+def merge_sprite_hints(mapping, bundle_key=""):
     for texture_name, sprites in mapping.items():
         bucket = GLOBAL_SPRITE_HINTS.setdefault(texture_name, {})
         for sprite in sprites:
@@ -579,7 +586,39 @@ def merge_sprite_hints(mapping):
                 round(rect["width"], 2),
                 round(rect["height"], 2),
             )
-            bucket.setdefault(key, sprite)
+            entry = {"name": sprite["name"], "rect": rect, "bundle": bundle_key}
+            bucket.setdefault(key, entry)
+
+
+def sprite_hint_priority(item, target_bundle):
+    bundle = item.get("bundle") or ""
+    if bundle and bundle == target_bundle:
+        return 0
+    if target_bundle:
+        shared = (addressable_bundle_assets.get(bundle) or set()) & (
+            addressable_bundle_assets.get(target_bundle) or set()
+        )
+        if shared:
+            return 1
+    return 2
+
+
+def select_sprite_hints(texture_name, target_bundle, size):
+    """Order cross-bundle sprite hints for one atlas texture: same bundle first,
+    then bundles the addressables catalog links to the target, then everything
+    else; only classes that contain at least one rect-fitting sprite are used."""
+    bucket = GLOBAL_SPRITE_HINTS.get(str(texture_name or ""))
+    if not bucket:
+        return []
+    items = list(bucket.values())
+    filtered = [item for item in items if rect_fits_texture(item["rect"], size)]
+    if not filtered:
+        return []
+    for priority in (0, 1, 2):
+        selected = [item for item in filtered if sprite_hint_priority(item, target_bundle) == priority]
+        if selected:
+            return selected
+    return filtered
 
 
 def prime_global_sprite_hints(archives):
@@ -596,7 +635,8 @@ def prime_global_sprite_hints(archives):
         except Exception:
             continue
         try:
-            merge_sprite_hints(collect_sprite_name_map(env))
+            bundle_key = os.path.splitext(os.path.basename(path))[0].lower()
+            merge_sprite_hints(collect_sprite_name_map(env), bundle_key)
         except Exception:
             continue
         env = None
@@ -739,12 +779,8 @@ def extract_archive(file_path, dry_run=False):
                         if obj_type == "Texture2D":
                             sprites = sprite_map.get(object_path_id(obj)) or []
                             if not sprites and GLOBAL_SPRITE_HINTS:
-                                hints = GLOBAL_SPRITE_HINTS.get(str(name)) or []
-                                if hints:
-                                    sprites = [
-                                        hint for hint in hints
-                                        if rect_fits_texture(hint["rect"], image.size)
-                                    ]
+                                target_bundle = os.path.splitext(os.path.basename(file_path))[0].lower()
+                                sprites = select_sprite_hints(str(name), target_bundle, image.size)
                             if sprites:
                                 atlas_base = os.path.join(output_dir, safe_component(name, "atlas_{0}".format(index)))
                                 manifest_bytes = json.dumps(

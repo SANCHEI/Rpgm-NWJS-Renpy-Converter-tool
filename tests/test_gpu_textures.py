@@ -200,6 +200,59 @@ def etc1_differential_solid_block(r5, g5, b5):
     return bytes(block)
 
 
+def bc6h_mode3_solid_block(value):
+    """One BC6H UF16 block (16 bytes), mode 3, solid colour = endpoint 0.
+
+    Hand-packed following the BC6H spec / the reference decoder layout:
+    mode 3 (d[4:0] = 00011, LSB-first at bit 0) is a 1-subset 2-endpoint
+    mode without endpoint transform; the two endpoints hold 10-bit
+    mantissa values per channel (RW,RX,GW,GX,BW,BX at bits 5..64) and the
+    4-bit indices (with a 3-bit anchor at texel 0) sit at bits 65..127.
+    With every index = 0 each texel selects endpoint 0, so the block
+    decodes to one uniform colour.  The 10-bit value expands through
+    unquantize ((v << 15) + 0x4000) >> 9 and finish_unquantize
+    ((v * 31) >> 6) into a half-float, which texture2ddecoder scales
+    linearly to 0..255 (HDR > 1.0 clamps to 255).
+    """
+    def pack_bits(buf, start, val, nbits):
+        for i in range(nbits):
+            if (val >> i) & 1:
+                pos = start + i
+                buf[pos // 8] |= 1 << (pos % 8)
+
+    block = bytearray(16)
+    pack_bits(block, 0, 0b00011, 5)     # mode 3
+    pack_bits(block, 5, value, 10)      # epR[0]
+    pack_bits(block, 15, value, 10)     # epG[0]
+    pack_bits(block, 25, value, 10)     # epB[0]
+    pack_bits(block, 35, 0, 10)         # epR[1] (only used at index != 0)
+    pack_bits(block, 45, 0, 10)         # epG[1]
+    pack_bits(block, 55, 0, 10)         # epB[1]
+    # index bits 65..127 stay 0 -> solid endpoint-0 colour
+    return bytes(block)
+
+
+def build_dds_dx10_bc6h(block_data, width, height, dxgi=96):
+    """DDS with a DX10 extension header selecting a BC6H DXGI format."""
+    header = bytearray(128)
+    struct.pack_into("<I", header, 0, 0x20534444)          # 'DDS '
+    struct.pack_into("<I", header, 4, 124)                 # header size
+    flags = 0x1 | 0x2 | 0x4 | 0x1000 | 0x80000             # CAPS|HEIGHT|WIDTH|PIXELFORMAT|LINEARSIZE
+    struct.pack_into("<I", header, 8, flags)
+    struct.pack_into("<I", header, 12, height)
+    struct.pack_into("<I", header, 16, width)
+    struct.pack_into("<I", header, 20, len(block_data))    # linear size
+    struct.pack_into("<I", header, 28, 1)                  # mip count
+    struct.pack_into("<I", header, 76, 32)                 # ddspf size
+    struct.pack_into("<I", header, 80, 0x4)                # DDPF_FOURCC
+    header[84:88] = b"DX10"
+    struct.pack_into("<I", header, 108, 0x1000)            # caps
+    dx10 = bytearray(20)
+    struct.pack_into("<I", dx10, 0, dxgi)                  # DXGI_FORMAT
+    struct.pack_into("<I", dx10, 16, 1)                    # array size
+    return bytes(header) + bytes(dx10) + block_data
+
+
 def build_pvr3(block_data, width, height, pixel_format=2):
     header = bytearray(52)
     struct.pack_into("<I", header, 0, 0x03525650)          # version
@@ -430,6 +483,84 @@ def test_pvr3(module):
 
 
 # ---------------------------------------------------------------------------
+# (e2) BC6H float (DDS DX10 / KTX1 / KTX2 / PVR3) tone-mapped preview
+# ---------------------------------------------------------------------------
+
+def test_bc6h(module):
+    check(texture2ddecoder is not None, "texture2ddecoder must be installed")
+    check(hasattr(texture2ddecoder, "decode_bc6"),
+          "texture2ddecoder lacks decode_bc6 (BC6H support requires 1.0.6)")
+
+    # 10-bit endpoint 462 -> unquantize -> half 0x3801 (~0.5005) -> the
+    # decoder scales linearly to u8 128; HDR white (512) clamps at 255.
+    gray_block = bc6h_mode3_solid_block(462)
+    raw = bytes(texture2ddecoder.decode_bc6(gray_block, 4, 4))
+    check(raw[0:4] == bytes([128, 128, 128, 255]),
+          "BC6H mode-3 solid gray through decode_bc6, got %s" % raw[0:4].hex())
+    white_block = bc6h_mode3_solid_block(512)
+    raw = bytes(texture2ddecoder.decode_bc6(white_block, 4, 4))
+    check(raw[0:4] == bytes([255, 255, 255, 255]),
+          "BC6H HDR white clamps to 255, got %s" % raw[0:4].hex())
+
+    expected = int(round(255 * ((128 / 255.0) ** (1.0 / 2.2))))
+
+    # DDS DX10 BC6H_UF16 (95=SF16, 96=UF16): both parse, SF16 is decoded
+    # best-effort as unsigned by decode_bc6.
+    for dxgi in (95, 96):
+        data = build_dds_dx10_bc6h(gray_block * 4, 8, 8, dxgi=dxgi)
+        info = module.parse_dds(data)
+        check(info["codec"] == "bc6h", "DDS DX10 %d codec is bc6h" % dxgi)
+        check(len(info["data"]) == 64, "BC6H level-0 payload is 64 bytes")
+        image = module.decode_container("dds", data)
+        check(image.size == (8, 8), "BC6H DDS decoded size")
+        check(pixel(image, 0, 0) == (expected, expected, expected, 255),
+              "BC6H gamma-2.2 tonemap 128 -> %d, got %r" % (expected, pixel(image, 0, 0)))
+    # HDR white: tonemap keeps 255.
+    image = module.decode_container("dds", build_dds_dx10_bc6h(white_block * 4, 8, 8))
+    check(pixel(image, 0, 0) == (255, 255, 255, 255), "BC6H white stays white")
+
+    # KTX1 GL_COMPRESSED_RGB_BPTC_UNSIGNED_FLOAT (0x8E8F).
+    data = build_ktx1_dxt1(gray_block * 4, 8, 8)
+    header = bytearray(data)
+    struct.pack_into("<I", header, 28, 0x8E8F)
+    data = bytes(header)
+    info = module.parse_ktx1(data)
+    check(info["codec"] == "bc6h", "KTX1 BC6H codec")
+    image = module.decode_container("ktx", data)
+    check(pixel(image, 0, 0) == (expected, expected, expected, 255), "KTX1 BC6H tonemap")
+
+    # KTX2 vkFormat 143 (VK_FORMAT_BC6H_SFLOAT_BLOCK).
+    data = build_ktx2_bc1(gray_block * 4, 8, 8, vk_format=143)
+    info = module.parse_ktx2(data)
+    check(info["codec"] == "bc6h", "KTX2 BC6H codec")
+    image = module.decode_container("ktx2", data)
+    check(pixel(image, 0, 0) == (expected, expected, expected, 255), "KTX2 BC6H tonemap")
+
+    # PVR3 pixel format 14 (BC6H).
+    data = build_pvr3(gray_block * 4, 8, 8, pixel_format=14)
+    info = module.parse_pvr3(data)
+    check(info["codec"] == "bc6h", "PVR3 BC6H codec")
+    image = module.decode_container("pvr", data)
+    check(pixel(image, 0, 0) == (expected, expected, expected, 255), "PVR3 BC6H tonemap")
+
+    # convert_file writes the raw BC6H blocks as a <stem>.bc6h.bin companion.
+    workdir = tempfile.mkdtemp(prefix="gpu_textures_bc6h_")
+    try:
+        path = os.path.join(workdir, "hdr.dds")
+        with open(path, "wb") as handle:
+            handle.write(build_dds_dx10_bc6h(gray_block * 4, 8, 8))
+        converted, png_bytes, skipped, errors = module.convert_file(path)
+        check(converted == 1 and errors == 0, "BC6H DDS converts: %r" % ((converted, errors),))
+        companion = os.path.join(workdir, "hdr.bc6h.bin")
+        check(os.path.exists(companion), "BC6H companion .bc6h.bin written")
+        with open(companion, "rb") as handle:
+            check(handle.read() == gray_block * 4, "companion holds the raw BC6H blocks")
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+    print("ok (extra) BC6H tone-mapped preview")
+
+
+# ---------------------------------------------------------------------------
 # (f) parsers reject truncated / garbage input
 # ---------------------------------------------------------------------------
 
@@ -496,6 +627,7 @@ def test_end_to_end(module):
         write("red_astc.astc", build_astc(astc_void_extent_block((0xFFFF, 0, 0xFFFF, 0xFFFF)) * 4, 8, 8))
         write("red_pkm.pkm", build_pkm_etc1(etc1_differential_solid_block(31, 0, 31) * 16, 8, 8))
         write("noise.pvr", build_pvr3(bytes(bytearray([0x12] * 32)), 8, 8))
+        write("hdr.dds", build_dds_dx10_bc6h(bc6h_mode3_solid_block(462) * 4, 8, 8))
         write("broken.dds", b"DDS " + b"\x00" * 40)          # truncated header
         write("unsupported.crn", b"CRN~" + bytes(64))
 
@@ -504,26 +636,31 @@ def test_end_to_end(module):
         lines = [line for line in out.splitlines() if line.strip()]
         check(lines[0] == "PHASE:gpu-textures", "PHASE line: %r" % lines[0])
         total_line = [line for line in lines if line.startswith("TOTAL:")]
-        check(total_line == ["TOTAL:8"], "TOTAL line: %r" % total_line)
+        check(total_line == ["TOTAL:9"], "TOTAL line: %r" % total_line)
         progress = [line for line in lines if line.startswith("PROGRESS:")]
-        check(len(progress) == 8, "PROGRESS per file: %r" % progress)
+        check(len(progress) == 9, "PROGRESS per file: %r" % progress)
         result = [line for line in lines if line.startswith("RESULT:")]
         check(len(result) == 1, "single RESULT line: %r" % result)
         parts = result[0][len("RESULT:"):].split(":")
         check(len(parts) == 5, "RESULT format <converted>:<bytes>:<errors>:<renamed>:<skipped>: %r" % result)
         converted, png_bytes, errors, renamed, skipped = (int(p) for p in parts)
-        check(converted == 6, "6 containers converted, got %d" % converted)
+        check(converted == 7, "7 containers converted, got %d" % converted)
         check(png_bytes > 0, "PNG bytes reported")
         check(errors == 1, "1 broken container failed, got %d" % errors)
         check(renamed == 0, "renamed always 0")
         check(skipped == 1, "1 CRN skipped, got %d" % skipped)
         check(sum(1 for line in lines if line.startswith("WARN:")) >= 2, "WARN lines emitted")
 
-        for name in ("red.dds", "red_ktx.ktx", "red_ktx2.ktx2", "red_astc.astc", "red_pkm.pkm", "noise.pvr"):
+        for name in ("red.dds", "red_ktx.ktx", "red_ktx2.ktx2", "red_astc.astc", "red_pkm.pkm", "noise.pvr", "hdr.dds"):
             png_path = os.path.join(workdir, os.path.splitext(name)[0] + ".png")
             check(os.path.exists(png_path), "PNG written for %s" % name)
             with Image.open(png_path) as image:
                 check(image.size == (8, 8), "PNG size for %s" % name)
+        # BC6H also keeps the raw blocks as a companion file.
+        companion = os.path.join(workdir, "hdr.bc6h.bin")
+        check(os.path.exists(companion), "BC6H companion written in batch mode")
+        with open(companion, "rb") as handle:
+            check(len(handle.read()) == 64, "companion holds 64 BC6H block bytes")
         check(not os.path.exists(os.path.join(workdir, "unsupported.png")), "no PNG for CRN")
         check(not os.path.exists(os.path.join(workdir, "broken.png")), "no PNG for broken DDS")
 
@@ -532,11 +669,11 @@ def test_end_to_end(module):
         result = [line for line in out.splitlines() if line.startswith("RESULT:")][0]
         converted, png_bytes, errors, renamed, skipped = (int(p) for p in result[7:].split(":"))
         check(converted == 0, "second run converts nothing, got %d" % converted)
-        check(skipped == 7, "second run skips the 6 up-to-date + CRN, got %d" % skipped)
+        check(skipped == 8, "second run skips the 7 up-to-date + CRN, got %d" % skipped)
         check(errors == 1, "broken DDS keeps failing, got %d" % errors)
 
         # Third run: touch the containers again -> PNGs are older -> redo.
-        for name in ("red.dds", "red_ktx.ktx", "red_ktx2.ktx2", "red_astc.astc", "red_pkm.pkm", "noise.pvr", "broken.dds", "unsupported.crn"):
+        for name in ("red.dds", "red_ktx.ktx", "red_ktx2.ktx2", "red_astc.astc", "red_pkm.pkm", "noise.pvr", "hdr.dds", "broken.dds", "unsupported.crn"):
             path = os.path.join(workdir, name)
             with open(path, "ab") as handle:
                 handle.write(b"")  # no change, but mtime bump
@@ -544,7 +681,7 @@ def test_end_to_end(module):
         code, out, err = run_script(workdir)
         result = [line for line in out.splitlines() if line.startswith("RESULT:")][0]
         converted, png_bytes, errors, renamed, skipped = (int(p) for p in result[7:].split(":"))
-        check(converted == 6, "stale PNGs are reconverted, got %d" % converted)
+        check(converted == 7, "stale PNGs are reconverted, got %d" % converted)
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
     print("ok (g) end-to-end")
@@ -600,6 +737,7 @@ def main():
     test_astc(module)
     test_pkm_etc1(module)
     test_pvr3(module)
+    test_bc6h(module)
     test_invalid_inputs(module)
     test_end_to_end(module)
     test_empty_directory(module)

@@ -16,6 +16,8 @@
 
 ## Upload (manual: needs your itch.io login, cannot be automated without an API key)
 
+Automation option: with `BUTLER_API_KEY` set, `butler push release/GameAssetTool-v2.5.8.exe <itch-user>/<project>:win-x64 --userversion 2.5.8` replaces the manual upload step (install butler once: https://itch.io/docs/butler/).
+
 - File: `release/GameAssetTool-v2.5.8.exe` (ready)
 - Display name: `Game Asset Tool v2.5.8 - Windows x64`
 - Platform: Windows
