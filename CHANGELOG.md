@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.5.8 - Unreleased
+## 2.5.8 - 2026-12-04
 - New GPU texture decoder backend: carved `.dds`, `.ktx`, `.ktx2`, `.pvr`, `.pkm` and `.astc` containers now convert to viewable `.png` files (DDS uncompressed/DXT/BC1-BC7 via DX10, KTX1/KTX2, PVRTC1, ETC1/ETC2, raw ASTC) right after signature recovery, including the Android APK carve path. CRN/CRND, BC6H float and PVRTC-II stay as original files with a warning.
 - GameMaker external texture pages: loose numbered/extensionless pages that are actually QOI/BZ2QOI containers are now sniffed by magic and converted to PNG with a raw companion saved; valid PNGs hidden behind wrong extensions are recovered as `.png`. The extractor protocol now reports the standard 5-field result.
 - New KiriKiri TLG6 preview conversion: TLG6 images inside XP3 archives now get a real adjacent `.png` preview (full Golomb/GOA decoding for grayscale, BGR and BGRA streams) instead of a preview note; broken TLG6 payloads keep the note and a WARN while the original file stays untouched.

@@ -14,7 +14,9 @@ Drop a game folder or supported file into the window, run **Dry Run / Scan**, th
 - Drag and drop game folders, archives or files into the window.
 - Auto-detect engines and run a dry scan before extraction.
 - Extract images, video and supported loose media into organized folders.
-- Native offline extraction for several engines (Godot PCK, KiriKiri XP3, GameMaker `data.win`, Ren'Py RPA): many games extract without downloading the portable runtime.
+- Native offline extraction for several engines (Godot PCK, KiriKiri XP3 with TLG5/TLG6 previews, GameMaker `data.win`, Ren'Py RPA): many games extract without downloading the portable runtime.
+- Unity TextAssets are saved as JSON/CSV/TSV/HTML/XML/TXT by content sniffing, and sprite atlases ship with a `.atlas.json` manifest plus an annotated preview PNG.
+- GPU texture containers recovered from unknown formats (.dds, .ktx, .pvr, .pkm, .astc) convert to viewable PNG files.
 - Fast searchable results gallery with filters, grouping, thumbnail presets and a resizable preview panel.
 - HTML reports with extraction summary, diagnostics, skipped-item details, health snapshot and performance notes.
 - Recovery mode for unknown binary files with recognizable embedded media.
@@ -41,9 +43,9 @@ https://github.com/SANCHEI/Rpgm-NWJS-Renpy-Converter-tool
 
 The Windows build is unsigned, so SmartScreen or Defender may show a warning until the app gains reputation. This does not automatically mean the file is malicious; verify the SHA-256 below if needed.
 
-SHA-256 for v2.5.4:
+SHA-256 for v2.5.8:
 
-`920A7EA5DEB6B4C3C68C82AC5CFC2DAB2A521524625CF4D628BB6F61EBA60F43`
+`(fill in from the release build before uploading — see itch/UPLOAD_CHECKLIST-v2.5.8.md)`
 
 ## Support Development
 
