@@ -65,7 +65,7 @@ jobs:
       - name: Install test dependencies
         shell: pwsh
         run: |
-          pip install pyuepak==0.2.7 UnityPy==1.25.0 lz4 zstandard brotli pillow
+          pip install pyuepak==0.2.7 UnityPy==1.25.0 lz4 zstandard brotli pillow pycryptodome texture2ddecoder
           if ($LASTEXITCODE -ne 0) { throw "pip install failed." }
 
       - name: Patch pyuepak (aes_windows, oodle, offline patches)
