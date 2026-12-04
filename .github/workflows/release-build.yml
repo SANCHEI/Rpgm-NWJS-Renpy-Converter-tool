@@ -65,6 +65,17 @@ jobs:
           name: ${{ env.TOOLS_ZIP_NAME }}
           path: ${{ env.TOOLS_ZIP }}
 
+      - name: Ensure GitHub release exists
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view $env:GITHUB_REF_NAME > $null 2>&1
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $env:GITHUB_REF_NAME --title "Game Asset Tool $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes "See CHANGELOG.md in the repository for release notes."
+          }
+
       - name: Attach assets to GitHub release
         if: startsWith(github.ref, 'refs/tags/')
         shell: powershell
