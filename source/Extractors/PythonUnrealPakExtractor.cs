@@ -132,7 +132,7 @@ namespace RpgmvpConverterWinForms
             var result = new UnrealPakExtractionResult();
 
             string scriptPath = PortableRuntime.CreateSessionFilePath("extract_unreal.py");
-            File.WriteAllText(scriptPath, EmbeddedScripts.ReadText("RpgmvpConverterWinForms.scripts.extract_unreal.py"));
+            PythonScriptWriter.Write(scriptPath, "RpgmvpConverterWinForms.scripts.extract_unreal.py");
 
             // Ensure the Oodle patch and AES shim are applied so the bundled
             // pyuepak works without the cryptography package.

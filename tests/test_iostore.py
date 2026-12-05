@@ -293,6 +293,9 @@ def run_script(game_path, optional_key=""):
 
 
 def load_module():
+    scripts_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "source", "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
     spec = importlib.util.spec_from_file_location("extract_iostore", SCRIPT)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

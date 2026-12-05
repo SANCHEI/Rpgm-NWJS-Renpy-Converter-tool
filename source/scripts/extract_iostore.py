@@ -68,12 +68,14 @@ Design notes:
 """
 from __future__ import print_function
 
-import base64
 import io
 import os
 import struct
 import sys
 import zlib
+
+import gat_common
+from gat_common import normalize_key, unique_path
 
 try:
     from pyuepak.oodle import oodle as oodle_factory
@@ -298,36 +300,7 @@ def normalize_name(value):
 
 
 def safe_output_path(root, relative):
-    root = os.path.abspath(root)
-    candidate = os.path.abspath(os.path.join(root, normalize_name(relative)))
-    if candidate != root and not candidate.startswith(root + os.sep):
-        raise ValueError("Output path escapes the output folder.")
-    return candidate
-
-
-def unique_path(path):
-    if not os.path.exists(path):
-        return path, False
-    stem, extension = os.path.splitext(path)
-    suffix = 2
-    while True:
-        candidate = "{} ({}){}".format(stem, suffix, extension)
-        if not os.path.exists(candidate):
-            return candidate, True
-        suffix += 1
-
-
-def normalize_key(value):
-    value = value.strip().strip("\"'")
-    if value.lower().startswith("0x"):
-        value = value[2:]
-    if not value:
-        return None
-    try:
-        decoded = bytes.fromhex(value) if len(value) == 64 else base64.b64decode(value, validate=True)
-        return decoded.hex() if len(decoded) == 32 else None
-    except (ValueError, TypeError):
-        return None
+    return gat_common.safe_output_path(root, relative, normalize_name)
 
 
 def parse_keys(optional_key):

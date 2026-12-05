@@ -178,6 +178,9 @@ def build_gamemaker(path, _):
 
 def load_script(script_name):
     path = ROOT / "source" / "scripts" / script_name
+    scripts_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "source", "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
     spec = importlib.util.spec_from_file_location(path.stem, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

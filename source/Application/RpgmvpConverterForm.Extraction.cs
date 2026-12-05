@@ -460,7 +460,7 @@ namespace RpgmvpConverterWinForms
             DateTime start = DateTime.UtcNow;
             Directory.CreateDirectory(outputDir);
             string scriptPath = PortableRuntime.CreateSessionFilePath("extract_unity.py");
-            UnityScriptWriter.Write(scriptPath);
+            PythonScriptWriter.Write(scriptPath, "RpgmvpConverterWinForms.scripts.extract_unity.py");
 
             int extracted = 0;
             long bytes = 0;
@@ -947,7 +947,7 @@ namespace RpgmvpConverterWinForms
             DateTime start = DateTime.UtcNow;
             Directory.CreateDirectory(outputDir);
             string scriptPath = PortableRuntime.CreateSessionFilePath("extract_iostore.py");
-            File.WriteAllText(scriptPath, EmbeddedScripts.ReadText("RpgmvpConverterWinForms.scripts.extract_iostore.py"), new UTF8Encoding(false));
+            PythonScriptWriter.Write(scriptPath, "RpgmvpConverterWinForms.scripts.extract_iostore.py");
 
             int extracted = 0;
             long bytes = 0;
@@ -1498,7 +1498,7 @@ namespace RpgmvpConverterWinForms
             DateTime start = DateTime.UtcNow;
             Directory.CreateDirectory(outputDir);
             string scriptPath = PortableRuntime.CreateSessionFilePath(scriptFile);
-            File.WriteAllText(scriptPath, EmbeddedScripts.ReadText(resourceName), new UTF8Encoding(false));
+            PythonScriptWriter.Write(scriptPath, resourceName);
 
             int extracted = 0;
             long bytes = 0;

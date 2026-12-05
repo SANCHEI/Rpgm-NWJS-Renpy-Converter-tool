@@ -1,4 +1,3 @@
-import base64
 from collections import Counter
 import hashlib
 import os
@@ -8,45 +7,14 @@ import sys
 from pyuepak import PakFile
 from pyuepak.oodle import oodle
 
+from gat_common import normalize_key, normalize_name, safe_output_path, unique_path
+
 
 MAX_KEY_FILE_BYTES = 4 * 1024 * 1024
 MAX_SCANNED_EXE_BYTES = 256 * 1024 * 1024
 MAX_ENTRY_COUNT = 200000
 HEX_KEY = re.compile(rb"(?<![0-9a-fA-F])[0-9a-fA-F]{64}(?![0-9a-fA-F])")
 BASE64_KEY = re.compile(rb"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{43}=(?![A-Za-z0-9+/=])")
-
-
-def normalize_name(value):
-    value = value.replace("\\", "/")
-    parts = []
-    for part in value.split("/"):
-        if not part or part == ".":
-            continue
-        if part == "..":
-            raise ValueError("Archive entry escapes the output folder.")
-        clean = "".join(char for char in part if char not in '<>:"|?*\0')
-        parts.append(clean or "asset")
-    return os.path.join(*parts) if parts else "asset"
-
-
-def safe_output_path(root, relative):
-    root = os.path.abspath(root)
-    candidate = os.path.abspath(os.path.join(root, normalize_name(relative)))
-    if candidate != root and not candidate.startswith(root + os.sep):
-        raise ValueError("Archive entry escapes the output folder.")
-    return candidate
-
-
-def unique_path(path):
-    if not os.path.exists(path):
-        return path, False
-    stem, extension = os.path.splitext(path)
-    suffix = 2
-    while True:
-        candidate = "{} ({}){}".format(stem, suffix, extension)
-        if not os.path.exists(candidate):
-            return candidate, True
-        suffix += 1
 
 
 def find_files(game_path, output_path):
@@ -66,19 +34,6 @@ def find_files(game_path, output_path):
             elif lowered.endswith(".utoc"):
                 utocs.append(path)
     return sorted(set(paks)), sorted(set(utocs))
-
-
-def normalize_key(value):
-    value = value.strip().strip("\"'")
-    if value.lower().startswith("0x"):
-        value = value[2:]
-    if not value:
-        return None
-    try:
-        decoded = bytes.fromhex(value) if len(value) == 64 else base64.b64decode(value, validate=True)
-        return decoded.hex() if len(decoded) == 32 else None
-    except (ValueError, TypeError):
-        return None
 
 
 def append_key(keys, value):

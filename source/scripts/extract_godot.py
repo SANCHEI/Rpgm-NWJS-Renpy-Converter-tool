@@ -13,6 +13,9 @@ except Exception:
 
 from pyuepak.aes_windows import aes_cfb_decrypt
 
+import gat_common
+from gat_common import unique_path
+
 
 MAGIC = b"GDPC"
 PACK_DIR_ENCRYPTED = 1
@@ -77,38 +80,15 @@ def locate_pck(stream):
 
 
 def normalize_name(value):
+    """Godot entry names may carry the res:// scheme."""
     value = value.replace("\\", "/")
     if value.startswith("res://"):
         value = value[6:]
-    parts = []
-    for part in value.split("/"):
-        if not part or part == ".":
-            continue
-        if part == "..":
-            raise ValueError("Archive entry escapes the output folder.")
-        clean = "".join(char for char in part if char not in '<>:"|?*\0')
-        parts.append(clean or "asset")
-    return os.path.join(*parts) if parts else "asset"
-
-
-def unique_path(path):
-    if not os.path.exists(path):
-        return path, False
-    stem, extension = os.path.splitext(path)
-    suffix = 2
-    while True:
-        candidate = "{} ({}){}".format(stem, suffix, extension)
-        if not os.path.exists(candidate):
-            return candidate, True
-        suffix += 1
+    return gat_common.normalize_name(value)
 
 
 def safe_output_path(root, relative):
-    root = os.path.abspath(root)
-    candidate = os.path.abspath(os.path.join(root, normalize_name(relative)))
-    if candidate != root and not candidate.startswith(root + os.sep):
-        raise ValueError("Archive entry escapes the output folder.")
-    return candidate
+    return gat_common.safe_output_path(root, relative, normalize_name)
 
 
 def imported_preview_stem(path):

@@ -274,7 +274,7 @@ namespace RpgmvpConverterWinForms
             try
             {
                 string scriptPath = PortableRuntime.CreateSessionFilePath("extract_unity_dryrun.py");
-                UnityScriptWriter.Write(scriptPath);
+                PythonScriptWriter.Write(scriptPath, "RpgmvpConverterWinForms.scripts.extract_unity.py");
                 outputDir = PortableRuntime.CreateSessionFilePath("unity-dryrun-output-" + Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(outputDir);
 
