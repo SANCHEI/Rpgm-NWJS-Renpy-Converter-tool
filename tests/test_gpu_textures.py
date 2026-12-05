@@ -56,6 +56,9 @@ def load_module(env_input_path=""):
     old = os.environ.get("INPUT_PATH")
     os.environ["INPUT_PATH"] = env_input_path
     try:
+        scripts_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "source", "scripts")
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
         spec = importlib.util.spec_from_file_location("convert_gpu_textures_under_test", SCRIPT_PATH)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)

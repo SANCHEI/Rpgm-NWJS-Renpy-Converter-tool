@@ -63,7 +63,7 @@ namespace RpgmvpConverterWinForms
 
         public static string QuoteArg(string value)
         {
-            return "\"" + value.Replace("\"", "\\\"") + "\"";
+            return "\"" + (value ?? "").Replace("\"", "\\\"") + "\"";
         }
 
         public static long SafeFileLength(string path)
@@ -82,7 +82,7 @@ namespace RpgmvpConverterWinForms
             catch { }
         }
 
-        private static string SanitizeRelativePath(string path)
+        public static string SanitizeRelativePath(string path)
         {
             string[] parts = path.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar)
                 .Split(new[] { Path.DirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries);
@@ -94,9 +94,67 @@ namespace RpgmvpConverterWinForms
             return cleaned.Length == 0 ? "archive" : Path.Combine(cleaned);
         }
 
-        private static string AppendDirectorySeparator(string path)
+        public static string AppendDirectorySeparator(string path)
         {
             return path.EndsWith(Path.DirectorySeparatorChar.ToString()) ? path : path + Path.DirectorySeparatorChar;
+        }
+
+        public static string GetSafeChildPath(string rootPath, string relativePath)
+        {
+            string root = AppendDirectorySeparator(Path.GetFullPath(rootPath));
+            string destination = Path.GetFullPath(Path.Combine(rootPath, SanitizeRelativePath(relativePath)));
+            if (!destination.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Path escapes temporary folder: " + relativePath);
+            return destination;
+        }
+
+        public static string GetUniqueDirectoryPath(string path, out bool renamed)
+        {
+            string candidate = path;
+            int suffix = 2;
+            while (Directory.Exists(candidate))
+            {
+                candidate = path + " (" + suffix + ")";
+                suffix++;
+            }
+            renamed = !string.Equals(candidate, path, StringComparison.OrdinalIgnoreCase);
+            return candidate;
+        }
+
+        public static string MakeRelativeSafe(string rootPath, string path)
+        {
+            try
+            {
+                string root = Path.GetFullPath(rootPath).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                string full = Path.GetFullPath(path);
+                if (full.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                    return full.Substring(root.Length);
+            }
+            catch { }
+            return path;
+        }
+
+        public static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(path) && Directory.Exists(path))
+                    Directory.Delete(path, true);
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// Relative path for reports; returns the input unchanged when it cannot be computed.
+        /// </summary>
+        public static string MakeRelativePathOrOriginal(string rootPath, string path)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(rootPath)) return path;
+                return MakeRelativePath(Path.GetFullPath(rootPath), Path.GetFullPath(path));
+            }
+            catch { return path; }
         }
     }
 }

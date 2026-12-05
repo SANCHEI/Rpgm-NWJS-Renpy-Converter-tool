@@ -13,7 +13,7 @@ namespace RpgmvpConverterWinForms
         /// </summary>
         private void InstallUnlocker()
         {
-            string rootPath = InputDirectory(pathBox.Text.Trim());
+            string rootPath = GameFileLocator.InputDirectory(pathBox.Text.Trim());
             if (!CanInstallUnlocker(rootPath))
             {
                 MessageBox.Show("Unlocker works with Ren'Py game folders.", "Unlocker", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -50,7 +50,7 @@ namespace RpgmvpConverterWinForms
         /// </summary>
         private void RemoveUnlocker()
         {
-            string rootPath = InputDirectory(pathBox.Text.Trim());
+            string rootPath = GameFileLocator.InputDirectory(pathBox.Text.Trim());
             List<string> directories = GetUnlockerDirectories(rootPath).ToList();
             if (directories.Count == 0)
             {
@@ -81,7 +81,7 @@ namespace RpgmvpConverterWinForms
 
         private static bool CanInstallUnlocker(string rootPath)
         {
-            return Directory.Exists(rootPath) && IsRenpyGame(rootPath);
+            return Directory.Exists(rootPath) && GameProbes.IsRenpyGame(rootPath);
         }
     }
 }

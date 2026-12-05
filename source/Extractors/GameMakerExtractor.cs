@@ -125,7 +125,7 @@ namespace RpgmvpConverterWinForms
                 if (isCancelled != null && isCancelled())
                     throw new OperationCanceledException();
                 if (log != null)
-                    log("Processing GameMaker container: " + MakeRelativeSafe(gamePath, source));
+                    log("Processing GameMaker container: " + ExtractionPathUtils.MakeRelativeSafe(gamePath, source));
                 try
                 {
                     string original = ExtractionPathUtils.GetSafeOutputPath(outputPath, Path.Combine("originals", Path.GetFileName(source)));
@@ -478,7 +478,7 @@ namespace RpgmvpConverterWinForms
                         string full = Path.GetFullPath(files[i]);
                         if (outputRoot != "" && full.StartsWith(outputRoot, StringComparison.OrdinalIgnoreCase))
                             continue;
-                        string relative = MakeRelativeSafe(gamePath, full);
+                        string relative = ExtractionPathUtils.MakeRelativeSafe(gamePath, full);
                         bool renamed;
                         string destination = ExtractionPathUtils.GetUniqueFilePath(
                             ExtractionPathUtils.GetSafeOutputPath(outputPath, Path.Combine("external", relative)), out renamed);
@@ -598,19 +598,6 @@ namespace RpgmvpConverterWinForms
         private static uint ReadU32LE(byte[] buffer, int offset)
         {
             return (uint)(buffer[offset] | (buffer[offset + 1] << 8) | (buffer[offset + 2] << 16) | (buffer[offset + 3] << 24));
-        }
-
-        private static string MakeRelativeSafe(string rootPath, string path)
-        {
-            try
-            {
-                string root = Path.GetFullPath(rootPath).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-                string full = Path.GetFullPath(path);
-                if (full.StartsWith(root, StringComparison.OrdinalIgnoreCase))
-                    return full.Substring(root.Length);
-            }
-            catch { }
-            return path;
         }
     }
 }

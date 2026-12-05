@@ -132,14 +132,14 @@ namespace RpgmvpConverterWinForms
             var result = new UnrealPakExtractionResult();
 
             string scriptPath = PortableRuntime.CreateSessionFilePath("extract_unreal.py");
-            File.WriteAllText(scriptPath, EmbeddedScripts.ReadText("RpgmvpConverterWinForms.scripts.extract_unreal.py"));
+            PythonScriptWriter.Write(scriptPath, "RpgmvpConverterWinForms.scripts.extract_unreal.py");
 
             // Ensure the Oodle patch and AES shim are applied so the bundled
             // pyuepak works without the cryptography package.
             ApplyPyuepakPatches(Path.GetDirectoryName(scriptPath));
 
             var psi = PortableRuntime.CreatePythonProcessInfo();
-            psi.Arguments = QuoteArg(scriptPath);
+            psi.Arguments = ExtractionPathUtils.QuoteArg(scriptPath);
             psi.EnvironmentVariables["GAME_PATH"] = gameRoot;
             psi.EnvironmentVariables["OUTPUT_PATH"] = outputRoot;
             psi.EnvironmentVariables["OPTIONAL_KEY"] = optionalKey;
@@ -159,11 +159,11 @@ namespace RpgmvpConverterWinForms
                     string[] parts = line.Substring("RESULT:".Length).Split(':');
                     if (parts.Length >= 5)
                     {
-                        result.Extracted = ParseInt(parts, 0);
-                        result.Bytes = ParseLong(parts, 1);
-                        result.Errors = ParseInt(parts, 2);
+                        result.Extracted = PathAndFormatUtils.ParseInt(parts, 0);
+                        result.Bytes = PathAndFormatUtils.ParseLong(parts, 1);
+                        result.Errors = PathAndFormatUtils.ParseInt(parts, 2);
                         // parts[3] = renamed, parts[4] = skipped
-                        if (parts.Length >= 5) result.Skipped = ParseInt(parts, 4);
+                        if (parts.Length >= 5) result.Skipped = PathAndFormatUtils.ParseInt(parts, 4);
                     }
                 }
                 else if (line.StartsWith("WARN:", StringComparison.Ordinal) ||
@@ -211,25 +211,6 @@ namespace RpgmvpConverterWinForms
                 process.WaitForExit();
                 return process.ExitCode;
             }
-        }
-
-        private static int ParseInt(string[] parts, int index)
-        {
-            if (index >= parts.Length) return 0;
-            int result;
-            return int.TryParse(parts[index], out result) ? result : 0;
-        }
-
-        private static long ParseLong(string[] parts, int index)
-        {
-            if (index >= parts.Length) return 0;
-            long result;
-            return long.TryParse(parts[index], out result) ? result : 0;
-        }
-
-        private static string QuoteArg(string value)
-        {
-            return "\"" + value.Replace("\"", "\\\"") + "\"";
         }
     }
 }

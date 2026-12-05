@@ -88,8 +88,8 @@ namespace RpgmvpConverterWinForms
 
             string root = AssetCollectors.InputDirectory(inputPath);
             if (!Directory.Exists(root)) return Enumerable.Empty<string>();
-            string outputPrefix = AppendSeparator(Path.GetFullPath(outputDir));
-            string extractedPrefix = AppendSeparator(Path.GetFullPath(Path.Combine(root, "extracted")));
+            string outputPrefix = ExtractionPathUtils.AppendDirectorySeparator(Path.GetFullPath(outputDir));
+            string extractedPrefix = ExtractionPathUtils.AppendDirectorySeparator(Path.GetFullPath(Path.Combine(root, "extracted")));
             try
             {
                 return Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
@@ -580,11 +580,6 @@ namespace RpgmvpConverterWinForms
             try { relative = ExtractionPathUtils.MakeRelativePath(root, source); }
             catch { relative = Path.GetFileName(source); }
             return Path.Combine(Path.GetDirectoryName(relative) ?? "", Path.GetFileNameWithoutExtension(relative));
-        }
-
-        private static string AppendSeparator(string path)
-        {
-            return path.EndsWith(Path.DirectorySeparatorChar.ToString()) ? path : path + Path.DirectorySeparatorChar;
         }
 
         private sealed class Counter

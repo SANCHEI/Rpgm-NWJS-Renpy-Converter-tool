@@ -33,7 +33,13 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="source\Program.cs" />
-    <Compile Include="source\Application\Controls\NativeVirtualGalleryDemoForm.cs" />
+    <Compile Include="source\Application\Controls\NativeVirtualGalleryForm.cs" />
+    <Compile Include="source\Application\Controls\NativeVirtualGalleryForm.Layout.cs" />
+    <Compile Include="source\Application\Controls\GalleryManifestStore.cs" />
+    <Compile Include="source\Application\Controls\ModernFolderPicker.cs" />
+    <Compile Include="source\Application\Controls\WindowsShellInterop.cs" />
+    <Compile Include="source\Application\Controls\PreviewImage.cs" />
+    <Compile Include="source\Application\Controls\SmoothListView.cs" />
     <Compile Include="source\Application\Controls\ResultsGalleryForm.cs" />
     <Compile Include="source\Application\Controls\GalleryFile.cs" />
     <Compile Include="source\Application\Controls\GalleryIndexer.cs" />
@@ -63,7 +69,22 @@
     <Compile Include="source\Application\RpgmvpConverterForm.Profiles.cs" />
     <Compile Include="source\Application\RpgmvpConverterForm.Utilities.cs" />
     <Compile Include="source\Application\RpgmvpConverterForm.Lifecycle.cs" />
-    <Compile Include="source\Application\ExtractionOrchestrator.cs" />
+    <Compile Include="source\Application\RpgmvpConverterForm.Compatibility.cs" />
+    <Compile Include="source\Application\Scanning\GameFileLocator.cs" />
+    <Compile Include="source\Application\Scanning\GameProbes.cs" />
+    <Compile Include="source\Application\Scanning\GameRootLocator.cs" />
+    <Compile Include="source\Application\Scanning\ScanSummary.cs" />
+    <Compile Include="source\Application\Scanning\ScanSummaryBuilder.cs" />
+    <Compile Include="source\Application\Services\FileStats.cs" />
+    <Compile Include="source\Application\Services\NwjsCopyStats.cs" />
+    <Compile Include="source\Application\Services\PathAndFormatUtils.cs" />
+    <Compile Include="source\Application\Services\RpgmKeyFinder.cs" />
+    <Compile Include="source\Application\Services\WolfStaging.cs" />
+    <Compile Include="source\Runtime\PythonScriptWriter.cs" />
+    <Compile Include="source\Application\Services\FileExporter.cs" />
+    <Compile Include="source\Application\Services\ExternalProcessRunner.cs" />
+    <Compile Include="source\Extractors\ExtractionRequest.cs" />
+    <Compile Include="source\Extractors\PygameDatDecoder.cs" />
     <Compile Include="source\Application\EngineInfoRegistry.cs" />
     <Compile Include="source\Application\ConversionRun.cs" />
     <Compile Include="source\Extractors\ArchiveSafetyPolicy.cs" />
@@ -115,6 +136,9 @@
     <Compile Include="source\Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="source\scripts\gat_common.py">
+      <LogicalName>RpgmvpConverterWinForms.scripts.gat_common.py</LogicalName>
+    </EmbeddedResource>
     <EmbeddedResource Include="source\scripts\extract_unity.py">
       <LogicalName>RpgmvpConverterWinForms.scripts.extract_unity.py</LogicalName>
     </EmbeddedResource>

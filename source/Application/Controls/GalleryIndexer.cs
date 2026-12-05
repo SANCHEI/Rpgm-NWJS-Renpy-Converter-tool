@@ -8,9 +8,8 @@ using System.Threading;
 namespace RpgmvpConverterWinForms
 {
     /// <summary>
-    /// Static gallery indexing, filtering and classification logic extracted from
-    /// <see cref="NativeVirtualGalleryDemoForm"/>. These methods are UI-independent
-    /// and can be tested separately from the gallery form.
+    /// UI-independent folder scanning, classification, filtering and grouping used by
+    /// the results gallery.
     /// </summary>
     internal static class GalleryIndexer
     {
@@ -337,17 +336,6 @@ namespace RpgmvpConverterWinForms
             return count;
         }
 
-        /// <summary>
-        /// Builds dimension text for a gallery file tooltip.
-        /// </summary>
-        public static string BuildDimensionText(GalleryFile file)
-        {
-            if (file == null) return "";
-            if (file.Width > 0 && file.Height > 0)
-                return file.Width + "x" + file.Height + " | ";
-            return "";
-        }
-
         private static IOrderedEnumerable<GalleryFile> ThenByGroupAware(
             IEnumerable<GalleryFile> files,
             int group,
@@ -376,11 +364,19 @@ namespace RpgmvpConverterWinForms
 
         private static FileKind GetKind(string extension)
         {
-            if (MediaTypeRegistry.IsImage(extension)) return FileKind.Image;
-            if (MediaTypeRegistry.IsVector(extension)) return FileKind.Vector;
-            if (MediaTypeRegistry.IsAudio(extension)) return FileKind.Audio;
-            if (MediaTypeRegistry.IsVideo(extension)) return FileKind.Video;
-            return FileKind.Other;
+            switch (MediaTypeRegistry.GetMediaKind(extension))
+            {
+                case MediaAssetKind.Image:
+                    return FileKind.Image;
+                case MediaAssetKind.Vector:
+                    return FileKind.Vector;
+                case MediaAssetKind.Video:
+                    return FileKind.Video;
+                case MediaAssetKind.Audio:
+                    return FileKind.Audio;
+                default:
+                    return FileKind.Other;
+            }
         }
     }
 }

@@ -10,12 +10,12 @@ namespace RpgmvpConverterWinForms
     /// so legacy RPG Maker archives (RGSSAD/RGSS2A/RGSS3A) can be discovered and
     /// extracted through the unified extractor registry.
     /// </summary>
-    internal sealed class LegacyRpgMakerExtractorAdapter : IAssetExtractor
+    internal sealed class LegacyRpgMakerExtractorAdapter : AssetExtractorBase
     {
-        public string Id { get { return "legacy-rpgmaker"; } }
-        public string DisplayName { get { return "RPG Maker XP/VX/VX Ace (RGSS)"; } }
+        public override string Id { get { return "legacy-rpgmaker"; } }
+        public override string DisplayName { get { return "RPG Maker XP/VX/VX Ace (RGSS)"; } }
 
-        public bool CanExtract(string inputPath)
+        public override bool CanExtract(string inputPath)
         {
             if (string.IsNullOrWhiteSpace(inputPath)) return false;
             try
@@ -34,58 +34,42 @@ namespace RpgmvpConverterWinForms
             return false;
         }
 
-        public CollectorResult Extract(string inputPath, string outputDir)
+        public override CollectorResult Run(ExtractionRequest request)
         {
+            Directory.CreateDirectory(request.OutputDir);
+            List<string> archives = GameFileLocator.FindLegacyRpgMakerArchives(request.InputPath);
             int extracted = 0;
             long bytes = 0;
+            int errors = 0;
             int renamed = 0;
             int skipped = 0;
-            Directory.CreateDirectory(outputDir);
-
-            List<string> archives;
-            if (File.Exists(inputPath))
-                archives = new List<string> { Path.GetFullPath(inputPath) };
-            else
-                archives = Directory.EnumerateFiles(inputPath, "*.rgss*", SearchOption.AllDirectories)
-                    .Where(p => p.EndsWith(".rgssad", StringComparison.OrdinalIgnoreCase)
-                             || p.EndsWith(".rgss2a", StringComparison.OrdinalIgnoreCase)
-                             || p.EndsWith(".rgss3a", StringComparison.OrdinalIgnoreCase))
-                    .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
-                    .ToList();
-
-            foreach (string archive in archives)
+            for (int i = 0; i < archives.Count; i++)
             {
+                request.ThrowIfCancellationRequested();
+                string archive = archives[i];
                 try
                 {
-                    string archiveName = Path.GetFileNameWithoutExtension(archive);
-                    string archiveOutput = ExtractionPathUtils.GetSafeOutputPath(outputDir, Path.Combine("archives", archiveName));
-                    archiveOutput = GetUniqueDirectoryPath(archiveOutput, out bool _);
-                    Directory.CreateDirectory(archiveOutput);
-                    CollectorResult stats = LegacyRpgMakerExtractor.ExtractArchive(archive, archiveOutput);
+                    bool renamedDirectory;
+                    string destination = ExtractionPathUtils.GetSafeOutputPath(request.OutputDir, Path.Combine("archives", Path.GetFileNameWithoutExtension(archive)));
+                    destination = ExtractionPathUtils.GetUniqueDirectoryPath(destination, out renamedDirectory);
+                    Directory.CreateDirectory(destination);
+                    CollectorResult stats = LegacyRpgMakerExtractor.ExtractArchive(archive, destination);
                     extracted += stats.Extracted;
                     bytes += stats.Bytes;
                     renamed += stats.Renamed;
                     skipped += stats.Skipped;
+                    if (renamedDirectory) renamed++;
                 }
-                catch
+                catch (Exception ex)
                 {
-                    skipped++;
+                    errors++;
+                    request.Log("WARN:" + archive + ":" + ex.Message);
                 }
+                request.ReportProgress("RPG Maker RGSS", i + 1, archives.Count, bytes);
             }
-            return new CollectorResult(extracted, bytes, renamed, skipped);
-        }
 
-        private static string GetUniqueDirectoryPath(string path, out bool renamed)
-        {
-            string candidate = path;
-            int suffix = 2;
-            while (Directory.Exists(candidate))
-            {
-                candidate = path + " (" + suffix + ")";
-                suffix++;
-            }
-            renamed = !string.Equals(candidate, path, StringComparison.OrdinalIgnoreCase);
-            return candidate;
+            if (archives.Count == 0) skipped++;
+            return new CollectorResult(extracted, bytes, renamed, skipped, errors);
         }
     }
 }

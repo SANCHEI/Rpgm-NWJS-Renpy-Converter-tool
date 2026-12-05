@@ -15,6 +15,7 @@ namespace RpgmvpConverterWinForms
             "RpgmvpConverterWinForms.tools.UberWolfCli.exe",
             "RpgmvpConverterWinForms.tools.resvg.exe",
             "RpgmvpConverterWinForms.tools.SW_Decensor_v0.7.4.2.zip",
+            "RpgmvpConverterWinForms.scripts.gat_common.py",
             "RpgmvpConverterWinForms.scripts.extract_unity.py",
             "RpgmvpConverterWinForms.scripts.extract_godot.py",
             "RpgmvpConverterWinForms.scripts.extract_xp3.py",

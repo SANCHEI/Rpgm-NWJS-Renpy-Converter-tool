@@ -10,6 +10,7 @@ import struct
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "source" / "scripts"))  # for gat_common
 SPEC = importlib.util.spec_from_file_location(
     "extract_xp3", ROOT / "source" / "scripts" / "extract_xp3.py")
 extract_xp3 = importlib.util.module_from_spec(SPEC)

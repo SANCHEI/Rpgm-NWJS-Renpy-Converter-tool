@@ -84,7 +84,7 @@ namespace RpgmvpConverterWinForms
             File.WriteAllText(scriptPath, EmbeddedScripts.ReadText("RpgmvpConverterWinForms.scripts.convert_gpu_textures.py"), new UTF8Encoding(false));
 
             var psi = PortableRuntime.CreatePythonProcessInfo();
-            psi.Arguments = QuoteArg(scriptPath);
+            psi.Arguments = ExtractionPathUtils.QuoteArg(scriptPath);
             psi.EnvironmentVariables["INPUT_PATH"] = Path.GetFullPath(directory);
 
             int exitCode = RunPythonProcess(psi, delegate(string line)
@@ -94,11 +94,11 @@ namespace RpgmvpConverterWinForms
                     string[] parts = line.Substring("RESULT:".Length).Split(':');
                     if (parts.Length >= 5)
                     {
-                        result.Converted = ParseInt(parts, 0);
-                        result.Bytes = ParseLong(parts, 1);
-                        result.Errors = ParseInt(parts, 2);
+                        result.Converted = PathAndFormatUtils.ParseInt(parts, 0);
+                        result.Bytes = PathAndFormatUtils.ParseLong(parts, 1);
+                        result.Errors = PathAndFormatUtils.ParseInt(parts, 2);
                         // parts[3] = renamed (always 0 here)
-                        result.Skipped = ParseInt(parts, 4);
+                        result.Skipped = PathAndFormatUtils.ParseInt(parts, 4);
                     }
                 }
                 else if (line.StartsWith("PHASE:", StringComparison.Ordinal) ||
@@ -136,23 +136,6 @@ namespace RpgmvpConverterWinForms
                 process.WaitForExit();
                 return process.ExitCode;
             }
-        }
-
-        private static int ParseInt(string[] parts, int index)
-        {
-            int value;
-            return parts.Length > index && int.TryParse(parts[index], out value) ? value : 0;
-        }
-
-        private static long ParseLong(string[] parts, int index)
-        {
-            long value;
-            return parts.Length > index && long.TryParse(parts[index], out value) ? value : 0;
-        }
-
-        private static string QuoteArg(string value)
-        {
-            return "\"" + (value ?? "").Replace("\"", "\\\"") + "\"";
         }
     }
 }

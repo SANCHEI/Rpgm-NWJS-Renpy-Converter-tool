@@ -8,6 +8,8 @@ import sys
 
 from PIL import Image
 
+from gat_common import safe_output_path, unique_path
+
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 PNG_END = b"IEND"
@@ -16,39 +18,6 @@ IMAGE_EXTENSIONS = {
 }
 MAX_TEXTURE_BYTES = 512 * 1024 * 1024
 MAX_PIXELS = 100_000_000
-
-
-def normalize_name(value):
-    value = value.replace("\\", "/")
-    parts = []
-    for part in value.split("/"):
-        if not part or part == ".":
-            continue
-        if part == "..":
-            raise ValueError("Archive entry escapes the output folder.")
-        clean = "".join(char for char in part if char not in '<>:"|?*\0')
-        parts.append(clean or "asset")
-    return os.path.join(*parts) if parts else "asset"
-
-
-def safe_output_path(root, relative):
-    root = os.path.abspath(root)
-    candidate = os.path.abspath(os.path.join(root, normalize_name(relative)))
-    if candidate != root and not candidate.startswith(root + os.sep):
-        raise ValueError("Archive entry escapes the output folder.")
-    return candidate
-
-
-def unique_path(path):
-    if not os.path.exists(path):
-        return path, False
-    stem, extension = os.path.splitext(path)
-    suffix = 2
-    while True:
-        candidate = "{} ({}){}".format(stem, suffix, extension)
-        if not os.path.exists(candidate):
-            return candidate, True
-        suffix += 1
 
 
 def find_files(game_path, output_path):

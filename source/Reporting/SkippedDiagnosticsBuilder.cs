@@ -90,7 +90,7 @@ namespace RpgmvpConverterWinForms
         {
             try
             {
-                builder.AppendLine("== " + MakeRelativePathSafe(outputDir, path) + " ==");
+                builder.AppendLine("== " + ExtractionPathUtils.MakeRelativePathOrOriginal(outputDir, path) + " ==");
                 string[] lines = File.ReadAllLines(path, Encoding.UTF8);
                 int written = 0;
                 foreach (string line in lines)
@@ -128,25 +128,6 @@ namespace RpgmvpConverterWinForms
                     || line.IndexOf("Skipped:", StringComparison.OrdinalIgnoreCase) >= 0
                     || line.StartsWith("- ", StringComparison.Ordinal);
             return true;
-        }
-
-        private static string MakeRelativePathSafe(string rootPath, string path)
-        {
-            try
-            {
-                Uri root = new Uri(AppendDirectorySeparator(Path.GetFullPath(rootPath)));
-                Uri file = new Uri(Path.GetFullPath(path));
-                return Uri.UnescapeDataString(root.MakeRelativeUri(file).ToString()).Replace('/', Path.DirectorySeparatorChar);
-            }
-            catch
-            {
-                return path;
-            }
-        }
-
-        private static string AppendDirectorySeparator(string path)
-        {
-            return path.EndsWith(Path.DirectorySeparatorChar.ToString()) ? path : path + Path.DirectorySeparatorChar;
         }
     }
 }

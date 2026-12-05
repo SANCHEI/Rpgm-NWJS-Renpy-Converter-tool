@@ -8,18 +8,20 @@ using System.Web.Script.Serialization;
 
 namespace RpgmvpConverterWinForms
 {
-    internal sealed class ElectronAsarExtractor : IAssetExtractor
+    internal sealed class ElectronAsarExtractor : AssetExtractorBase
     {
-        public string Id { get { return "electron-asar"; } }
-        public string DisplayName { get { return "Electron ASAR"; } }
+        public override string Id { get { return "electron-asar"; } }
+        public override string DisplayName { get { return "Electron ASAR"; } }
 
-        public bool CanExtract(string inputPath)
+        public override bool CanExtract(string inputPath)
         {
             return FindArchives(inputPath).Count > 0;
         }
 
-        public CollectorResult Extract(string inputPath, string outputDir)
+        public override CollectorResult Run(ExtractionRequest request)
         {
+            string inputPath = request.InputPath;
+            string outputDir = request.OutputDir;
             List<string> archives = FindArchives(inputPath);
             if (archives.Count == 0)
                 throw new FileNotFoundException("No Electron app.asar archive was found.");
@@ -30,13 +32,15 @@ namespace RpgmvpConverterWinForms
             int skipped = 0;
             Directory.CreateDirectory(outputDir);
 
-            foreach (string archive in archives)
+            for (int i = 0; i < archives.Count; i++)
             {
-                CollectorResult result = ExtractArchive(archive, outputDir);
+                request.ThrowIfCancellationRequested();
+                CollectorResult result = ExtractArchive(archives[i], outputDir, request);
                 extracted += result.Extracted;
                 bytes += result.Bytes;
                 renamed += result.Renamed;
                 skipped += result.Skipped;
+                request.ReportProgress(DisplayName, i + 1, archives.Count, bytes);
             }
             return new CollectorResult(extracted, bytes, renamed, skipped);
         }
@@ -58,7 +62,7 @@ namespace RpgmvpConverterWinForms
             .ToList();
         }
 
-        private static CollectorResult ExtractArchive(string archivePath, string outputDir)
+        private static CollectorResult ExtractArchive(string archivePath, string outputDir, ExtractionRequest request)
         {
             int extracted = 0;
             long bytes = 0;
@@ -75,6 +79,7 @@ namespace RpgmvpConverterWinForms
 
                 foreach (AsarEntry entry in entries)
                 {
+                    request.ThrowIfCancellationRequested();
                     string normalized;
                     try
                     {

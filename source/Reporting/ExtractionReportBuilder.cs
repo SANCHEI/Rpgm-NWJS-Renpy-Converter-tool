@@ -40,7 +40,7 @@ namespace RpgmvpConverterWinForms
                 "Game Asset Tool v" + version + " report",
                 "Engine: " + engine,
                 "Extracted files: " + extracted,
-                "Extracted size: " + FormatBytes(bytes),
+                "Extracted size: " + PathAndFormatUtils.FormatBytes(bytes),
             };
 
             ExtractionReportSnapshot snapshot = ExtractionReportSnapshot.Capture(outputDir);
@@ -59,7 +59,7 @@ namespace RpgmvpConverterWinForms
             lines.Add("Skipped items: " + skipped);
             AddOptionalLine(lines, "Skipped diagnostics", BuildSkippedDiagnosticsSummary(outputDir, skipped));
             lines.Add("Errors: " + errors);
-            lines.Add("Elapsed: " + FormatDuration(duration.TotalSeconds));
+            lines.Add("Elapsed: " + PathAndFormatUtils.FormatDuration(duration.TotalSeconds));
             AddOptionalLine(lines, "Performance", BuildPerformanceSummary(extracted, bytes, duration));
             lines.Add("Output: " + outputDir);
             lines.Add("Created: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
@@ -452,13 +452,13 @@ namespace RpgmvpConverterWinForms
             List<string> parts = new List<string>();
             double seconds = Math.Max(0.001D, duration.TotalSeconds);
             if (extracted > 0) parts.Add("files/sec: " + (extracted / seconds).ToString("0.##"));
-            if (bytes > 0) parts.Add("data/sec: " + FormatBytes((long)(bytes / seconds)) + "/s");
+            if (bytes > 0) parts.Add("data/sec: " + PathAndFormatUtils.FormatBytes((long)(bytes / seconds)) + "/s");
             try
             {
                 using (Process process = Process.GetCurrentProcess())
                 {
-                    parts.Add("working set: " + FormatBytes(process.WorkingSet64));
-                    parts.Add("private memory: " + FormatBytes(process.PrivateMemorySize64));
+                    parts.Add("working set: " + PathAndFormatUtils.FormatBytes(process.WorkingSet64));
+                    parts.Add("private memory: " + PathAndFormatUtils.FormatBytes(process.PrivateMemorySize64));
                 }
             }
             catch
@@ -466,7 +466,7 @@ namespace RpgmvpConverterWinForms
             }
             try
             {
-                parts.Add("managed heap: " + FormatBytes(GC.GetTotalMemory(false)));
+                parts.Add("managed heap: " + PathAndFormatUtils.FormatBytes(GC.GetTotalMemory(false)));
             }
             catch
             {
@@ -537,7 +537,7 @@ namespace RpgmvpConverterWinForms
                 }, StringComparer.OrdinalIgnoreCase)
                 .Select(delegate(IGrouping<string, string> group)
                 {
-                    long bytes = group.Sum(delegate(string path) { return SafeFileLength(path); });
+                    long bytes = group.Sum(delegate(string path) { return ExtractionPathUtils.SafeFileLength(path); });
                     return new ExtensionGroup(group.Key, group.Count(), bytes);
                 })
                 .OrderByDescending(delegate(ExtensionGroup group) { return group.Count; })
@@ -545,7 +545,7 @@ namespace RpgmvpConverterWinForms
                 .Take(Math.Max(limit, 1))
                 .Select(delegate(ExtensionGroup group)
                 {
-                    return group.Extension + " x" + group.Count + " (" + FormatBytes(group.Bytes) + ")";
+                    return group.Extension + " x" + group.Count + " (" + PathAndFormatUtils.FormatBytes(group.Bytes) + ")";
                 })
                 .ToArray());
         }
@@ -566,7 +566,7 @@ namespace RpgmvpConverterWinForms
             if (infos.Count == 0) return "";
             return string.Join("; ", infos.Select(delegate(FileInfo info)
             {
-                return ShortenPath(MakeRelativePathSafe(rootPath, info.FullName), 88) + " (" + FormatBytes(info.Length) + ")";
+                return ShortenPath(ExtractionPathUtils.MakeRelativePathOrOriginal(rootPath, info.FullName), 88) + " (" + PathAndFormatUtils.FormatBytes(info.Length) + ")";
             }).ToArray());
         }
 
@@ -637,7 +637,7 @@ namespace RpgmvpConverterWinForms
                 .Take(Math.Max(limit, 1))
                 .Select(delegate(FileInfo info)
                 {
-                    return ShortenPath(MakeRelativePathSafe(outputDir, info.FullName), 88) + " (" + FormatBytes(info.Length) + ")";
+                    return ShortenPath(ExtractionPathUtils.MakeRelativePathOrOriginal(outputDir, info.FullName), 88) + " (" + PathAndFormatUtils.FormatBytes(info.Length) + ")";
                 })
                 .ToArray());
         }
@@ -665,7 +665,7 @@ namespace RpgmvpConverterWinForms
                 {
                     FileInfo sample = group.First();
                     string extension = string.IsNullOrWhiteSpace(sample.Extension) ? "<no extension>" : sample.Extension.ToLowerInvariant();
-                    return extension + " " + FormatBytes(sample.Length) + " x" + group.Count();
+                    return extension + " " + PathAndFormatUtils.FormatBytes(sample.Length) + " x" + group.Count();
                 })
                 .ToArray());
 
@@ -900,47 +900,6 @@ namespace RpgmvpConverterWinForms
             if (header.Length >= 4 && header[0] == (byte)'O' && header[1] == (byte)'g' && header[2] == (byte)'g' && header[3] == (byte)'S') return true;
             if (header.Length >= 4 && header[0] == 0x1a && header[1] == 0x45 && header[2] == 0xdf && header[3] == 0xa3) return true;
             return false;
-        }
-
-        private static string FormatBytes(long bytes)
-        {
-            if (bytes < 1024) return bytes + " B";
-            if (bytes < 1024L * 1024L) return (bytes / 1024d).ToString("N1") + " KB";
-            if (bytes < 1024L * 1024L * 1024L) return (bytes / (1024d * 1024d)).ToString("N1") + " MB";
-            return (bytes / (1024d * 1024d * 1024d)).ToString("N2") + " GB";
-        }
-
-        private static string FormatDuration(double seconds)
-        {
-            TimeSpan span = TimeSpan.FromSeconds(Math.Max(seconds, 0));
-            if (span.TotalHours >= 1) return string.Format("{0:00}:{1:00}:{2:00}", (int)span.TotalHours, span.Minutes, span.Seconds);
-            return string.Format("{0:00}:{1:00}", span.Minutes, span.Seconds);
-        }
-
-        private static long SafeFileLength(string path)
-        {
-            try { return new FileInfo(path).Length; }
-            catch { return 0; }
-        }
-
-        private static string MakeRelativePathSafe(string rootPath, string path)
-        {
-            try
-            {
-                if (string.IsNullOrWhiteSpace(rootPath)) return path;
-                Uri root = new Uri(AppendDirectorySeparator(Path.GetFullPath(rootPath)));
-                Uri file = new Uri(Path.GetFullPath(path));
-                return Uri.UnescapeDataString(root.MakeRelativeUri(file).ToString()).Replace('/', Path.DirectorySeparatorChar);
-            }
-            catch
-            {
-                return path;
-            }
-        }
-
-        private static string AppendDirectorySeparator(string path)
-        {
-            return path.EndsWith(Path.DirectorySeparatorChar.ToString()) ? path : path + Path.DirectorySeparatorChar;
         }
 
         private static string ShortenPath(string value, int maxLength)

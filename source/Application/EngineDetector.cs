@@ -252,10 +252,7 @@ namespace RpgmvpConverterWinForms
 
         private static bool IsNwjsGame(string rootPath)
         {
-            return Directory.Exists(Path.Combine(rootPath, "www"))
-                || File.Exists(Path.Combine(rootPath, "package.json"))
-                || Directory.GetFiles(rootPath, "package.nw", SearchOption.TopDirectoryOnly).Length > 0
-                || Directory.GetFiles(rootPath, "app.nw", SearchOption.TopDirectoryOnly).Length > 0;
+            return GameProbes.IsNwjsGame(rootPath);
         }
 
         private static bool IsWolfRpgGame(string rootPath)

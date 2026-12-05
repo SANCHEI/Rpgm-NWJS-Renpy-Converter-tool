@@ -115,7 +115,7 @@ namespace RpgmvpConverterWinForms
                 if (isCancelled != null && isCancelled())
                     throw new OperationCanceledException();
                 if (log != null)
-                    log("Processing ARC: " + MakeRelativeSafe(gamePath, archive));
+                    log("Processing ARC: " + ExtractionPathUtils.MakeRelativeSafe(gamePath, archive));
                 try
                 {
                     ArcExtractionResult one = ExtractArchive(archive, outputPath, log, isCancelled);
@@ -315,19 +315,6 @@ namespace RpgmvpConverterWinForms
             }
             if (parts.Count == 0) return "asset";
             return string.Join(Path.DirectorySeparatorChar.ToString(), parts.ToArray());
-        }
-
-        private static string MakeRelativeSafe(string rootPath, string path)
-        {
-            try
-            {
-                string root = Path.GetFullPath(rootPath).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-                string full = Path.GetFullPath(path);
-                if (full.StartsWith(root, StringComparison.OrdinalIgnoreCase))
-                    return full.Substring(root.Length);
-            }
-            catch { }
-            return path;
         }
 
         private static uint ReadU32(FileStream stream)

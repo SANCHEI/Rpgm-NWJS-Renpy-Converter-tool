@@ -51,7 +51,7 @@ namespace RpgmvpConverterWinForms
             return GetLooseResourceFiles(root, outputDir)
                 .Where(delegate(string path)
                 {
-                    string runtime = AppendSeparator(Path.Combine(root, "qsp"));
+                    string runtime = ExtractionPathUtils.AppendDirectorySeparator(Path.Combine(root, "qsp"));
                     return !Path.GetFullPath(path).StartsWith(runtime, StringComparison.OrdinalIgnoreCase);
                 })
                 .ToList();
@@ -61,8 +61,8 @@ namespace RpgmvpConverterWinForms
         {
             string root = InputDirectory(inputPath);
             if (!Directory.Exists(root)) return new List<string>();
-            string outputPrefix = AppendSeparator(Path.GetFullPath(outputDir));
-            string extractedPrefix = AppendSeparator(Path.GetFullPath(Path.Combine(root, "extracted")));
+            string outputPrefix = ExtractionPathUtils.AppendDirectorySeparator(Path.GetFullPath(outputDir));
+            string extractedPrefix = ExtractionPathUtils.AppendDirectorySeparator(Path.GetFullPath(Path.Combine(root, "extracted")));
             try
             {
                 return Directory.EnumerateFiles(root, "*.*", SearchOption.AllDirectories)
@@ -94,7 +94,7 @@ namespace RpgmvpConverterWinForms
             {
                 try
                 {
-                    string originalRelative = MakeRelativePath(relativeRoot, source);
+                    string originalRelative = ExtractionPathUtils.MakeRelativePath(relativeRoot, source);
                     string relative = HiddenMediaExtensions.NormalizeRelativePath(originalRelative, source);
                     if (!string.Equals(originalRelative, relative, StringComparison.OrdinalIgnoreCase))
                         TryDelete(SafeOutputPath(outputDir, Path.Combine(prefix ?? "", originalRelative)));
@@ -195,7 +195,7 @@ namespace RpgmvpConverterWinForms
                 List<string> datFiles = Directory.EnumerateFiles(root, "*.dat", SearchOption.AllDirectories).Where(delegate(string path) { return !ExtractionPathUtils.IsOwnToolFile(path); }).ToList();
                 report.AppendLine("DAT files: " + datFiles.Count);
                 foreach (string file in datFiles.Take(100))
-                    report.AppendLine(MakeRelativePath(root, file) + " | " + ClassifyDatHeader(file) + " | " + ReadHeader(file, 16));
+                    report.AppendLine(ExtractionPathUtils.MakeRelativePath(root, file) + " | " + ClassifyDatHeader(file) + " | " + ReadHeader(file, 16));
             }
             catch { report.AppendLine("DAT files: unavailable"); }
 
@@ -382,7 +382,7 @@ namespace RpgmvpConverterWinForms
 
         private static string SafeOutputPath(string outputDir, string relativePath)
         {
-            string root = AppendSeparator(Path.GetFullPath(outputDir));
+            string root = ExtractionPathUtils.AppendDirectorySeparator(Path.GetFullPath(outputDir));
             string destination = Path.GetFullPath(Path.Combine(outputDir, Sanitize(relativePath)));
             if (!destination.StartsWith(root, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Output path escapes extraction folder.");
@@ -399,17 +399,6 @@ namespace RpgmvpConverterWinForms
                 return string.IsNullOrWhiteSpace(value) || value == "." || value == ".." ? "asset" : value;
             }).ToArray();
             return sanitized.Length == 0 ? "asset" : Path.Combine(sanitized);
-        }
-
-        private static string MakeRelativePath(string rootPath, string path)
-        {
-            Uri root = new Uri(AppendSeparator(rootPath));
-            return Uri.UnescapeDataString(root.MakeRelativeUri(new Uri(path)).ToString()).Replace('/', Path.DirectorySeparatorChar);
-        }
-
-        private static string AppendSeparator(string path)
-        {
-            return path.EndsWith(Path.DirectorySeparatorChar.ToString()) ? path : path + Path.DirectorySeparatorChar;
         }
 
         private static long SafeLength(string path)
@@ -455,7 +444,16 @@ namespace RpgmvpConverterWinForms
         /// <param name="renamed">Number of files renamed due to collisions.</param>
         /// <param name="skipped">Number of files skipped due to errors.</param>
         public CollectorResult(int extracted, long bytes, int renamed, int skipped)
+            : this(extracted, bytes, renamed, skipped, 0)
         {
+        }
+
+        /// <summary>
+        /// Creates a result that also counts failed items.
+        /// </summary>
+        public CollectorResult(int extracted, long bytes, int renamed, int skipped, int errors)
+        {
+            Errors = errors;
             Extracted = extracted;
             Bytes = bytes;
             Renamed = renamed;
@@ -470,5 +468,7 @@ namespace RpgmvpConverterWinForms
         public int Renamed { get; private set; }
         /// <summary>Number of files skipped due to errors.</summary>
         public int Skipped { get; private set; }
+        /// <summary>Number of inputs that failed as a whole.</summary>
+        public int Errors { get; private set; }
     }
 }

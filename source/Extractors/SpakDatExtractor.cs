@@ -6,23 +6,25 @@ using System.Text;
 
 namespace RpgmvpConverterWinForms
 {
-    internal sealed class SpakDatExtractor : IAssetExtractor
+    internal sealed class SpakDatExtractor : AssetExtractorBase
     {
         private const int MaxEntries = 100000;
         private const long MaxEntryBytes = 512L * 1024L * 1024L;
         private const long MaxTotalBytes = 8L * 1024L * 1024L * 1024L;
         private static readonly byte[] Magic = Encoding.ASCII.GetBytes("SPAK");
 
-        public string Id { get { return "spak-dat"; } }
-        public string DisplayName { get { return "SPAK DAT experimental"; } }
+        public override string Id { get { return "spak-dat"; } }
+        public override string DisplayName { get { return "SPAK DAT experimental"; } }
 
-        public bool CanExtract(string inputPath)
+        public override bool CanExtract(string inputPath)
         {
             return FindArchives(inputPath).Count > 0;
         }
 
-        public CollectorResult Extract(string inputPath, string outputDir)
+        public override CollectorResult Run(ExtractionRequest request)
         {
+            string inputPath = request.InputPath;
+            string outputDir = request.OutputDir;
             Directory.CreateDirectory(outputDir);
             List<string> archives = FindArchives(inputPath);
             List<string> externalDatFiles = FindExternalDatFiles(inputPath, archives);
@@ -38,25 +40,35 @@ namespace RpgmvpConverterWinForms
             int renamed = 0;
             int skipped = 0;
 
-            foreach (string archive in archives)
+            for (int i = 0; i < archives.Count; i++)
             {
+                request.ThrowIfCancellationRequested();
+                string archive = archives[i];
                 try
                 {
                     string folderName = Path.GetFileNameWithoutExtension(archive);
                     string archiveOutput = ExtractionPathUtils.GetSafeOutputPath(outputDir, Path.Combine("archives", folderName));
                     Directory.CreateDirectory(archiveOutput);
-                    CollectorResult result = ExtractArchive(archive, archiveOutput, manifest);
+                    CollectorResult result = ExtractArchive(archive, archiveOutput, manifest, request.ThrowIfCancellationRequested);
                     extracted += result.Extracted;
                     bytes += result.Bytes;
                     renamed += result.Renamed;
                     skipped += result.Skipped;
                 }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
                 catch (Exception ex)
                 {
                     skipped++;
                     manifest.Add(Path.GetFileName(archive) + " | ERROR | " + ex.Message);
+                    request.Log("WARN:" + archive + ":" + ex.Message);
                 }
+                request.ReportProgress(DisplayName, i + 1, archives.Count, bytes);
             }
+
+            request.ThrowIfCancellationRequested();
 
             CollectorResult externalResult = CopyExternalDatFiles(inputPath, externalDatFiles, outputDir, manifest);
             extracted += externalResult.Extracted;
@@ -83,7 +95,7 @@ namespace RpgmvpConverterWinForms
 
             string root = AssetCollectors.InputDirectory(inputPath);
             if (!Directory.Exists(root)) return new List<string>();
-            string extractedPrefix = AppendDirectorySeparator(Path.GetFullPath(Path.Combine(root, "extracted")));
+            string extractedPrefix = ExtractionPathUtils.AppendDirectorySeparator(Path.GetFullPath(Path.Combine(root, "extracted")));
             try
             {
                 return Directory.EnumerateFiles(root, "*.dat", SearchOption.AllDirectories)
@@ -107,7 +119,7 @@ namespace RpgmvpConverterWinForms
 
             string root = AssetCollectors.InputDirectory(inputPath);
             if (!Directory.Exists(root)) return new List<string>();
-            string extractedPrefix = AppendDirectorySeparator(Path.GetFullPath(Path.Combine(root, "extracted")));
+            string extractedPrefix = ExtractionPathUtils.AppendDirectorySeparator(Path.GetFullPath(Path.Combine(root, "extracted")));
             HashSet<string> archivePaths = new HashSet<string>(
                 archives.Select(Path.GetFullPath),
                 StringComparer.OrdinalIgnoreCase);
@@ -148,7 +160,7 @@ namespace RpgmvpConverterWinForms
             }
         }
 
-        public static CollectorResult ExtractArchive(string archivePath, string outputDir, List<string> manifest)
+        public static CollectorResult ExtractArchive(string archivePath, string outputDir, List<string> manifest, Action throwIfCancelled = null)
         {
             Directory.CreateDirectory(outputDir);
             int extracted = 0;
@@ -196,6 +208,7 @@ namespace RpgmvpConverterWinForms
                 byte[] buffer = new byte[81920];
                 foreach (Entry entry in entries)
                 {
+                    if (throwIfCancelled != null) throwIfCancelled();
                     stream.Position = payloadOffset + entry.Offset;
                     string extension = DetectExtension(stream, entry.Size);
                     stream.Position = payloadOffset + entry.Offset;
@@ -299,11 +312,6 @@ namespace RpgmvpConverterWinForms
                     || (character >= 'A' && character <= 'F');
             }).ToArray());
             return value.Length == 16 ? value.ToLowerInvariant() : "entry-" + (index + 1).ToString("0000");
-        }
-
-        private static string AppendDirectorySeparator(string path)
-        {
-            return path.EndsWith(Path.DirectorySeparatorChar.ToString()) ? path : path + Path.DirectorySeparatorChar;
         }
 
         private sealed class Entry

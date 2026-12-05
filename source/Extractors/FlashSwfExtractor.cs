@@ -7,18 +7,20 @@ using System.Text;
 
 namespace RpgmvpConverterWinForms
 {
-    internal sealed class FlashSwfExtractor : IAssetExtractor
+    internal sealed class FlashSwfExtractor : AssetExtractorBase
     {
-        public string Id { get { return "flash-swf"; } }
-        public string DisplayName { get { return "Flash SWF experimental"; } }
+        public override string Id { get { return "flash-swf"; } }
+        public override string DisplayName { get { return "Flash SWF experimental"; } }
 
-        public bool CanExtract(string inputPath)
+        public override bool CanExtract(string inputPath)
         {
             return FindFiles(inputPath).Count > 0;
         }
 
-        public CollectorResult Extract(string inputPath, string outputDir)
+        public override CollectorResult Run(ExtractionRequest request)
         {
+            string inputPath = request.InputPath;
+            string outputDir = request.OutputDir;
             List<string> files = FindFiles(inputPath);
             int extracted = 0;
             long bytes = 0;
@@ -26,8 +28,10 @@ namespace RpgmvpConverterWinForms
             int skipped = 0;
             Directory.CreateDirectory(outputDir);
 
-            foreach (string source in files)
+            for (int i = 0; i < files.Count; i++)
             {
+                request.ThrowIfCancellationRequested();
+                string source = files[i];
                 try
                 {
                     bool collision;
@@ -45,10 +49,12 @@ namespace RpgmvpConverterWinForms
                     renamed += assets.Renamed;
                     skipped += assets.Skipped;
                 }
-                catch
+                catch (Exception ex)
                 {
                     skipped++;
+                    request.Log("WARN:" + source + ":" + ex.Message);
                 }
+                request.ReportProgress(DisplayName, i + 1, files.Count, bytes);
             }
             return new CollectorResult(extracted, bytes, renamed, skipped);
         }
