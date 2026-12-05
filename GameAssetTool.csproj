@@ -33,7 +33,13 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="source\Program.cs" />
-    <Compile Include="source\Application\Controls\NativeVirtualGalleryDemoForm.cs" />
+    <Compile Include="source\Application\Controls\NativeVirtualGalleryForm.cs" />
+    <Compile Include="source\Application\Controls\NativeVirtualGalleryForm.Layout.cs" />
+    <Compile Include="source\Application\Controls\GalleryManifestStore.cs" />
+    <Compile Include="source\Application\Controls\ModernFolderPicker.cs" />
+    <Compile Include="source\Application\Controls\WindowsShellInterop.cs" />
+    <Compile Include="source\Application\Controls\PreviewImage.cs" />
+    <Compile Include="source\Application\Controls\SmoothListView.cs" />
     <Compile Include="source\Application\Controls\ResultsGalleryForm.cs" />
     <Compile Include="source\Application\Controls\GalleryFile.cs" />
     <Compile Include="source\Application\Controls\GalleryIndexer.cs" />

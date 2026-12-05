@@ -7,7 +7,7 @@ using GameAssetTool.ApplicationUi;
 
 namespace RpgmvpConverterWinForms
 {
-    internal sealed class ResultsGalleryForm : NativeVirtualGalleryDemoForm
+    internal sealed class ResultsGalleryForm : NativeVirtualGalleryForm
     {
         private const string IndexCacheName = "GameAssetTool-index.tsv";
 

@@ -3,29 +3,37 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Windows.Forms;
 
 namespace RpgmvpConverterWinForms
 {
     /// <summary>
-    /// Static thumbnail service extracted from <see cref="NativeVirtualGalleryDemoForm"/>.
-    /// Handles thumbnail creation, caching, and shell integration for the results gallery.
+    /// Thumbnail creation, disk caching, Windows Shell thumbnails and placeholder tiles for the results gallery.
     /// </summary>
-    public static class ThumbnailService
+    internal static class ThumbnailService
     {
-        private const int DefaultThumbnailSize = 112;
-        private const int PlaceholderImageIndex = 0;
-        private const int ImageFallbackIndex = 1;
-        private const int SvgFallbackIndex = 2;
-        private const int VideoFallbackIndex = 3;
-        private const int AudioFallbackIndex = 4;
-        private const int FileFallbackIndex = 5;
+        internal const int DefaultThumbnailSize = 112;
+        internal const int PlaceholderImageIndex = 0;
+        internal const int ImageFallbackIndex = 1;
+        internal const int SvgFallbackIndex = 2;
+        internal const int VideoFallbackIndex = 3;
+        internal const int AudioFallbackIndex = 4;
+        internal const int FileFallbackIndex = 5;
 
-        /// <summary>
-        /// Creates or retrieves a cached thumbnail for a gallery file.
-        /// </summary>
-        public static Bitmap CreateCachedThumbnail(GalleryFile file, int size, bool allowUpscale)
+        internal static void SeedImageList(ImageList thumbnails, int thumbnailSize)
+        {
+            thumbnails.Images.Add(CreateTypeTile("...", Color.FromArgb(80, 90, 104), thumbnailSize));
+            thumbnails.Images.Add(CreateTypeTile("IMG", Color.FromArgb(34, 199, 255), thumbnailSize));
+            thumbnails.Images.Add(CreateTypeTile("SVG", Color.FromArgb(79, 210, 143), thumbnailSize));
+            thumbnails.Images.Add(CreateTypeTile("VID", Color.FromArgb(155, 103, 255), thumbnailSize));
+            thumbnails.Images.Add(CreateTypeTile("AUD", Color.FromArgb(255, 112, 168), thumbnailSize));
+            thumbnails.Images.Add(CreateTypeTile("FILE", Color.FromArgb(160, 170, 184), thumbnailSize));
+        }
+
+        internal static Bitmap CreateCachedThumbnail(GalleryFile file, int size, bool allowUpscale)
         {
             string cachePath = GetThumbnailCachePath(file, size, allowUpscale);
             if (!string.IsNullOrWhiteSpace(cachePath))
@@ -43,26 +51,12 @@ namespace RpgmvpConverterWinForms
             return bitmap;
         }
 
-        /// <summary>
-        /// Determines whether a thumbnail should be cached to disk.
-        /// </summary>
-        public static bool ShouldCacheThumbnail(GalleryFile file)
+        private static bool ShouldCacheThumbnail(GalleryFile file)
         {
-            return file != null && IsPreviewable(file);
+            return GalleryIndexer.IsPreviewable(file);
         }
 
-        /// <summary>
-        /// Checks whether a file is previewable (image, vector, or video).
-        /// </summary>
-        public static bool IsPreviewable(GalleryFile file)
-        {
-            return file != null && (file.Kind == FileKind.Image || file.Kind == FileKind.Vector || file.Kind == FileKind.Video);
-        }
-
-        /// <summary>
-        /// Computes the cache path for a thumbnail based on file identity and parameters.
-        /// </summary>
-        public static string GetThumbnailCachePath(GalleryFile file, int size, bool allowUpscale)
+        internal static string GetThumbnailCachePath(GalleryFile file, int size, bool allowUpscale)
         {
             if (!ShouldCacheThumbnail(file)) return null;
             try
@@ -82,10 +76,7 @@ namespace RpgmvpConverterWinForms
             }
         }
 
-        /// <summary>
-        /// Tries to load a cached thumbnail from disk.
-        /// </summary>
-        public static Bitmap TryLoadCachedThumbnail(string cachePath)
+        private static Bitmap TryLoadCachedThumbnail(string cachePath)
         {
             try
             {
@@ -101,10 +92,7 @@ namespace RpgmvpConverterWinForms
             }
         }
 
-        /// <summary>
-        /// Tries to save a thumbnail to the disk cache.
-        /// </summary>
-        public static void TrySaveCachedThumbnail(string cachePath, Bitmap bitmap)
+        private static void TrySaveCachedThumbnail(string cachePath, Bitmap bitmap)
         {
             try
             {
@@ -112,85 +100,46 @@ namespace RpgmvpConverterWinForms
                 if (!string.IsNullOrWhiteSpace(directory)) Directory.CreateDirectory(directory);
                 bitmap.Save(cachePath, ImageFormat.Png);
             }
-            catch { }
+            catch
+            {
+            }
         }
 
-        /// <summary>
-        /// Creates a thumbnail for a gallery file.
-        /// </summary>
-        public static Bitmap CreateThumbnail(GalleryFile file, int size, bool allowUpscale)
+        private static Bitmap CreateThumbnail(GalleryFile file, int size, bool allowUpscale)
         {
-            if (file.Kind == FileKind.Image && IsClassicBitmap(file.Extension))
+            if (file.Kind == FileKind.Image && MediaTypeRegistry.IsClassicBitmap(file.Extension))
             {
                 Bitmap decoded = TryDecodeImage(file.Path, size, allowUpscale);
                 if (decoded != null)
+                {
                     return decoded;
+                }
             }
 
             Bitmap shell = TryCreateShellThumbnail(file.Path, size, allowUpscale);
             if (shell != null)
+            {
                 return shell;
+            }
 
             if (file.Kind == FileKind.Vector)
+            {
                 return CreateTypeTile("SVG", Color.FromArgb(79, 210, 143));
+            }
 
             if (file.Kind == FileKind.Video)
+            {
                 return CreateTypeTile("VID", Color.FromArgb(155, 103, 255));
+            }
 
             if (file.Kind == FileKind.Audio)
+            {
                 return CreateTypeTile("AUD", Color.FromArgb(255, 112, 168));
+            }
 
             return CreateTypeTile("IMG", Color.FromArgb(34, 199, 255));
         }
 
-        /// <summary>
-        /// Checks whether an extension is a classic bitmap readable by System.Drawing.
-        /// </summary>
-        public static bool IsClassicBitmap(string extension)
-        {
-            return MediaTypeRegistry.IsClassicBitmap(extension);
-        }
-
-        /// <summary>
-        /// Creates a seeded type tile for the image list.
-        /// </summary>
-        public static Bitmap CreateTypeTile(string text, Color color, int size = DefaultThumbnailSize)
-        {
-            Bitmap tile = new Bitmap(size, size);
-            using (Graphics g = Graphics.FromImage(tile))
-            {
-                g.Clear(Color.FromArgb(10, 14, 20));
-                using (Brush brush = new SolidBrush(color))
-                using (Font font = new Font("Segoe UI", size / 4f, FontStyle.Bold))
-                {
-                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
-                    SizeF textSize = g.MeasureString(text, font);
-                    g.DrawString(text, font, brush,
-                        (size - textSize.Width) / 2f,
-                        (size - textSize.Height) / 2f);
-                }
-            }
-            return tile;
-        }
-
-        /// <summary>
-        /// Returns the fallback image index for a file kind.
-        /// </summary>
-        public static int GetFallbackImageIndex(FileKind kind)
-        {
-            switch (kind)
-            {
-                case FileKind.Image: return ImageFallbackIndex;
-                case FileKind.Vector: return SvgFallbackIndex;
-                case FileKind.Video: return VideoFallbackIndex;
-                case FileKind.Audio: return AudioFallbackIndex;
-                default: return FileFallbackIndex;
-            }
-        }
-
-        /// <summary>
-        /// Tries to decode an image file into a thumbnail-sized bitmap.
-        /// </summary>
         private static Bitmap TryDecodeImage(string path, int size, bool allowUpscale)
         {
             try
@@ -207,9 +156,6 @@ namespace RpgmvpConverterWinForms
             }
         }
 
-        /// <summary>
-        /// Fits an image into a square thumbnail with optional upscaling.
-        /// </summary>
         private static Bitmap FitImage(Image image, int size, bool allowUpscale)
         {
             Bitmap bitmap = new Bitmap(size, size);
@@ -222,7 +168,9 @@ namespace RpgmvpConverterWinForms
 
                 float scale = Math.Min((float)size / image.Width, (float)size / image.Height);
                 if (!allowUpscale)
+                {
                     scale = Math.Min(1F, scale);
+                }
                 int width = Math.Max(1, (int)(image.Width * scale));
                 int height = Math.Max(1, (int)(image.Height * scale));
                 int x = (size - width) / 2;
@@ -233,22 +181,107 @@ namespace RpgmvpConverterWinForms
             return bitmap;
         }
 
-        /// <summary>
-        /// Tries to create a shell thumbnail for a file.
-        /// </summary>
-        private static Bitmap TryCreateShellThumbnail(string path, int size)
+        internal static Bitmap CreateTypeTile(string label, Color accent, int tileSize = DefaultThumbnailSize)
         {
-            return TryCreateShellThumbnail(path, size, false);
+            Bitmap bitmap = new Bitmap(tileSize, tileSize);
+            using (Graphics graphics = Graphics.FromImage(bitmap))
+            {
+                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                graphics.Clear(Color.FromArgb(10, 14, 20));
+
+                using (SolidBrush cardBrush = new SolidBrush(Color.FromArgb(22, 28, 38)))
+                using (Pen borderPen = new Pen(Color.FromArgb(70, accent), 2F))
+                {
+                    int padding = Math.Max(6, tileSize / 18);
+                    Rectangle rect = new Rectangle(padding, padding, tileSize - padding * 2, tileSize - padding * 2);
+                    graphics.FillRectangle(cardBrush, rect);
+                    graphics.DrawRectangle(borderPen, rect);
+                }
+
+                using (SolidBrush accentBrush = new SolidBrush(accent))
+                using (Font font = new Font("Segoe UI", GetTileFontSize(label, tileSize), FontStyle.Bold, GraphicsUnit.Point))
+                {
+                    SizeF size = graphics.MeasureString(label, font);
+                    float x = (tileSize - size.Width) / 2F;
+                    float y = (tileSize - size.Height) / 2F;
+                    graphics.DrawString(label, font, accentBrush, x, y);
+                }
+            }
+
+            return bitmap;
         }
 
-        /// <summary>
-        /// Tries to create a shell thumbnail for a file with upscaling option.
-        /// </summary>
-        private static Bitmap TryCreateShellThumbnail(string path, int size, bool allowUpscale)
+        private static float GetTileFontSize(string label, int tileSize)
         {
-            // Shell thumbnail extraction would require Windows Shell API (IShellItemImageFactory).
-            // This is a stub that returns null, causing the caller to fall back to type tiles.
-            return null;
+            float baseSize = tileSize / 6F;
+            if (label.Length > 4)
+            {
+                baseSize = tileSize / 8F;
+            }
+
+            return Math.Max(12F, Math.Min(42F, baseSize));
+        }
+
+        internal static int GetFallbackImageIndex(FileKind kind)
+        {
+            if (kind == FileKind.Image)
+            {
+                return ImageFallbackIndex;
+            }
+
+            if (kind == FileKind.Vector)
+            {
+                return SvgFallbackIndex;
+            }
+
+            if (kind == FileKind.Video)
+            {
+                return VideoFallbackIndex;
+            }
+
+            if (kind == FileKind.Audio)
+            {
+                return AudioFallbackIndex;
+            }
+
+            return FileFallbackIndex;
+        }
+
+        internal static Bitmap TryCreateShellThumbnail(string path, int size, bool allowUpscale)
+        {
+            WindowsShellInterop.IShellItemImageFactory factory = null;
+            IntPtr hBitmap = IntPtr.Zero;
+            try
+            {
+                Guid iid = typeof(WindowsShellInterop.IShellItemImageFactory).GUID;
+                WindowsShellInterop.SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out factory);
+                int hr = factory.GetImage(new WindowsShellInterop.SIZE(size, size), WindowsShellInterop.SIIGBF.SIIGBF_BIGGERSIZEOK, out hBitmap);
+                if (hr != 0 || hBitmap == IntPtr.Zero)
+                {
+                    return null;
+                }
+
+                using (Bitmap shellBitmap = Image.FromHbitmap(hBitmap))
+                {
+                    return FitImage(shellBitmap, size, allowUpscale);
+                }
+            }
+            catch
+            {
+                return null;
+            }
+            finally
+            {
+                if (hBitmap != IntPtr.Zero)
+                {
+                    WindowsShellInterop.DeleteObject(hBitmap);
+                }
+
+                if (factory != null)
+                {
+                    Marshal.ReleaseComObject(factory);
+                }
+            }
         }
     }
 }
