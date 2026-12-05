@@ -14,7 +14,7 @@ namespace RpgmvpConverterWinForms
         /// </summary>
         private void OpenUnityDecensor()
         {
-            string rootPath = InputDirectory(pathBox.Text.Trim());
+            string rootPath = GameFileLocator.InputDirectory(pathBox.Text.Trim());
             try
             {
                 using (UnityDecensorDialog dialog = new UnityDecensorDialog(rootPath))
@@ -103,18 +103,7 @@ namespace RpgmvpConverterWinForms
             CancelDryScan();
             if (currentRun != null) currentRun.Cancel();
             if (localExtractionContext != null) localExtractionContext.Cancel();
-            lock (processSync)
-            {
-                try
-                {
-                    if (activeProcess != null && !activeProcess.HasExited)
-                    {
-                        activeProcess.Kill();
-                        activeProcess.WaitForExit(2000);
-                    }
-                }
-                catch { }
-            }
+            processRunner.KillActive(2000);
             svgPreviewRenderer.Cancel();
             StopExternalOutputWatcher();
             if (dryScanCancellation != null)

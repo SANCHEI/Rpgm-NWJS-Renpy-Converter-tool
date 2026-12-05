@@ -47,43 +47,6 @@ namespace RpgmvpConverterWinForms
             return PortableRuntime.CreatePythonProcessInfo();
         }
 
-        private int RunExternalProcess(ProcessStartInfo psi, Action<string> onLine)
-        {
-            using (Process process = new Process { StartInfo = psi })
-            {
-                process.OutputDataReceived += delegate(object sender, DataReceivedEventArgs e)
-                {
-                    if (!string.IsNullOrWhiteSpace(e.Data)) onLine(e.Data);
-                };
-                process.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs e)
-                {
-                    if (!string.IsNullOrWhiteSpace(e.Data)) onLine("ERROR: " + e.Data);
-                };
-
-                lock (processSync) activeProcess = process;
-                try
-                {
-                    process.Start();
-                    process.BeginOutputReadLine();
-                    process.BeginErrorReadLine();
-                    process.WaitForExit();
-                    return process.ExitCode;
-                }
-                catch
-                {
-                    if (process.HasExited) return process.ExitCode;
-                    throw;
-                }
-                finally
-                {
-                    lock (processSync)
-                    {
-                        if (ReferenceEquals(activeProcess, process)) activeProcess = null;
-                    }
-                }
-            }
-        }
-
         private bool UsesPortableRuntime(GameEngine engine)
         {
             return EngineInfoRegistry.For(engine).UsesRuntime;

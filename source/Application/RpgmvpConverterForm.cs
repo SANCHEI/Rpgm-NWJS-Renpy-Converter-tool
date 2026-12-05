@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -75,7 +74,8 @@ namespace RpgmvpConverterWinForms
         private int selectedLooseModeIndex;
         private bool updatingEngineOverrideItems;
 
-        private readonly object processSync = new object();
+        private readonly ExternalProcessRunner processRunner = new ExternalProcessRunner();
+        private readonly FileExporter fileExporter;
         private readonly object externalOutputSync = new object();
         private readonly Dictionary<string, long> externalOutputFileSizes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         private readonly List<Panel> dragHighlightPanels = new List<Panel>();
@@ -83,7 +83,6 @@ namespace RpgmvpConverterWinForms
         private readonly JavaSvgPreviewRenderer svgPreviewRenderer;
         private System.Windows.Forms.Timer uiTimer;
         private ConversionRun currentRun;
-        private Process activeProcess;
         private FileSystemWatcher externalOutputWatcher;
         private bool externalRunning;
         private bool dryScanRunning;
@@ -122,6 +121,7 @@ namespace RpgmvpConverterWinForms
                 ThrowIfLocalCopyCancelled,
                 SafeLog,
                 UpdateLocalProgress);
+            fileExporter = new FileExporter(ThrowIfLocalCopyCancelled, SafeLog);
             BuildUi();
 
             ApplicationIcon.Apply(this);

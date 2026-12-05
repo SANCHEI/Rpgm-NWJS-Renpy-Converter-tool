@@ -15,21 +15,6 @@ namespace RpgmvpConverterWinForms
             return CurrentProfileModes().JavaMode;
         }
 
-        private bool IsImagesOnlyProfile()
-        {
-            return CurrentExtractionProfile().IsImagesOnly;
-        }
-
-        private bool IsImagesVideoProfile()
-        {
-            return CurrentExtractionProfile().IsImagesVideo;
-        }
-
-        private bool IsEverythingProfile()
-        {
-            return CurrentExtractionProfile().IsEverything;
-        }
-
         private bool IsDiagnosticsOnlyProfile()
         {
             return CurrentExtractionProfile().IsDiagnosticsOnly;

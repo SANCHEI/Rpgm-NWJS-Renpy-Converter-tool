@@ -617,7 +617,7 @@ namespace RpgmvpConverterWinForms
             unlockerModeBox.SelectedIndex = unlockerMode >= 0 ? unlockerMode : 0;
 
             string path = pathBox.Text.Trim();
-            if (IsExistingInput(path))
+            if (GameFileLocator.IsExistingInput(path))
             {
                 detectedEngineLabel.Text = BuildEngineLabel(EffectiveEngine(DetectEngineFast(path)));
                 scanSummaryLabel.Text = T(
@@ -688,9 +688,9 @@ namespace RpgmvpConverterWinForms
 
         private void ApplyGamePath(string path, bool scan)
         {
-            string detectedRoot = IsExistingInput(path) ? null : TryFindGameRoot(path);
+            string detectedRoot = GameFileLocator.IsExistingInput(path) ? null : GameRootLocator.TryFindGameRoot(path);
             pathBox.Text = string.IsNullOrWhiteSpace(detectedRoot) ? path : detectedRoot;
-            TryAutoDetectKey(InputDirectory(pathBox.Text));
+            TryAutoDetectKey(GameFileLocator.InputDirectory(pathBox.Text));
             if (scan && IsHandleCreated && Visible)
             {
                 Task ignored = RunDryScanAsync(false);
@@ -700,7 +700,7 @@ namespace RpgmvpConverterWinForms
         private void OnProfileChanged()
         {
             string path = pathBox.Text.Trim();
-            GameEngine engine = IsExistingInput(path) ? DetectEngineFast(path) : GameEngine.Unknown;
+            GameEngine engine = GameFileLocator.IsExistingInput(path) ? DetectEngineFast(path) : GameEngine.Unknown;
             UpdateEngineContext(EffectiveEngine(engine));
         }
 
@@ -733,7 +733,7 @@ namespace RpgmvpConverterWinForms
         private void OnEngineOverrideChanged()
         {
             string path = pathBox == null ? "" : pathBox.Text.Trim();
-            if (IsExistingInput(path))
+            if (GameFileLocator.IsExistingInput(path))
                 UpdateEngineContext(EffectiveEngine(DetectEngineFast(path)));
             else
                 UpdateEngineContext(GameEngine.Unknown);
@@ -761,7 +761,7 @@ namespace RpgmvpConverterWinForms
         {
             if (detectedEngineLabel == null) return;
             string path = pathBox == null ? "" : pathBox.Text.Trim();
-            GameEngine engine = IsExistingInput(path) ? EffectiveEngine(DetectEngineFast(path)) : GameEngine.Unknown;
+            GameEngine engine = GameFileLocator.IsExistingInput(path) ? EffectiveEngine(DetectEngineFast(path)) : GameEngine.Unknown;
             detectedEngineLabel.Text = engine == GameEngine.Unknown && SelectedForcedEngine() == GameEngine.Unknown
                 ? T("Engine: not detected", "Движок: не определён")
                 : BuildEngineLabel(engine);
@@ -781,8 +781,8 @@ namespace RpgmvpConverterWinForms
             string initialRoot;
             try
             {
-                initialRoot = TryFindGameRoot(requestedPath);
-                if (string.IsNullOrWhiteSpace(initialRoot) && hasStartupArgument && IsExistingInput(requestedPath))
+                initialRoot = GameRootLocator.TryFindGameRoot(requestedPath);
+                if (string.IsNullOrWhiteSpace(initialRoot) && hasStartupArgument && GameFileLocator.IsExistingInput(requestedPath))
                     initialRoot = requestedPath;
             }
             catch
@@ -810,7 +810,7 @@ namespace RpgmvpConverterWinForms
         private void OnPathChanged()
         {
             string path = pathBox.Text.Trim();
-            if (!IsExistingInput(path))
+            if (!GameFileLocator.IsExistingInput(path))
             {
                 detectedEngineLabel.Text = T("Engine: not detected", "Движок: не определён");
                 detectedEngineLabel.ForeColor = mutedColor;
@@ -819,7 +819,7 @@ namespace RpgmvpConverterWinForms
                 return;
             }
 
-            TryAutoDetectKey(InputDirectory(path));
+            TryAutoDetectKey(GameFileLocator.InputDirectory(path));
             GameEngine engine = EffectiveEngine(DetectEngineFast(path));
             detectedEngineLabel.Text = BuildEngineLabel(engine);
             detectedEngineLabel.ForeColor = EngineColor(engine);
@@ -838,7 +838,7 @@ namespace RpgmvpConverterWinForms
             }
 
             string inputPath = pathBox.Text.Trim();
-            if (!IsExistingInput(inputPath))
+            if (!GameFileLocator.IsExistingInput(inputPath))
             {
                 WriteLog("Invalid path");
                 return;
@@ -868,7 +868,7 @@ namespace RpgmvpConverterWinForms
                         usedCache = true;
                         return cached;
                     }
-                    ScanSummary fresh = BuildScanSummaryCore(inputPath, token, forcedEngine, unityMode);
+                    ScanSummary fresh = ScanSummaryBuilder.BuildScanSummaryCore(inputPath, token, forcedEngine, unityMode);
                     dryScanCache.Store(cacheKey, fresh);
                     return fresh;
                 }, token);
@@ -886,7 +886,7 @@ namespace RpgmvpConverterWinForms
                         "{0} архив(а), {1} подходящих файлов, входной размер {2} (не оценка результата)"),
                     summary.ArchiveCount,
                     summary.FileCount,
-                    FormatBytes(summary.TotalBytes));
+                    PathAndFormatUtils.FormatBytes(summary.TotalBytes));
                 if (!string.IsNullOrWhiteSpace(summary.UnknownExtensions))
                     scanSummary += T(" | Unknown: ", " | Неизвестные: ") + summary.UnknownExtensions;
                 if (!string.IsNullOrWhiteSpace(summary.TopExtensions))
@@ -906,7 +906,7 @@ namespace RpgmvpConverterWinForms
                 if (showLog)
                 {
                     WriteLog("Dry run: " + EngineName(summary.Engine) + (SelectedForcedEngine() == GameEngine.Unknown ? "" : " (forced)"));
-                    WriteLog("Found: " + summary.ArchiveCount + " archive(s), " + summary.FileCount + " candidate file(s), input size " + FormatBytes(summary.TotalBytes));
+                    WriteLog("Found: " + summary.ArchiveCount + " archive(s), " + summary.FileCount + " candidate file(s), input size " + PathAndFormatUtils.FormatBytes(summary.TotalBytes));
                     foreach (string line in preflight.Split(new[] { Environment.NewLine }, StringSplitOptions.RemoveEmptyEntries))
                         WriteLog(line);
                     if (!string.IsNullOrWhiteSpace(summary.UnknownExtensions))
@@ -948,7 +948,7 @@ namespace RpgmvpConverterWinForms
 
         private string BuildPreflightSummary(string inputPath, GameEngine engine, ScanSummary summary)
         {
-            string rootPath = InputDirectory(inputPath);
+            string rootPath = GameFileLocator.InputDirectory(inputPath);
             return PreflightBuilder.Build(new PreflightInfo
             {
                 EngineName = EngineName(engine),
@@ -956,7 +956,7 @@ namespace RpgmvpConverterWinForms
                 OutputDir = GetDefaultOutputFolder(rootPath, engine),
                 FileCount = summary.FileCount,
                 ArchiveCount = summary.ArchiveCount,
-                TotalSize = FormatBytes(summary.TotalBytes),
+                TotalSize = PathAndFormatUtils.FormatBytes(summary.TotalBytes),
                 ExistingOutputPolicy = Directory.Exists(GetDefaultOutputFolder(rootPath, engine)) ? "ask-delete" : "new",
                 OutputExists = Directory.Exists(GetDefaultOutputFolder(rootPath, engine)),
                 DiagnosticsOnly = IsDiagnosticsOnlyProfile(),
@@ -1120,13 +1120,13 @@ namespace RpgmvpConverterWinForms
             if (engine == GameEngine.RpgMaker)
                 jpgCopiesBox.Text = T("Also save JPG copies", "Сохранять JPG-копии");
             unityDecensorButton.Visible = isUnity;
-            unityDecensorButton.Enabled = !busy && isUnity && Directory.Exists(InputDirectory(pathBox.Text.Trim()));
+            unityDecensorButton.Enabled = !busy && isUnity && Directory.Exists(GameFileLocator.InputDirectory(pathBox.Text.Trim()));
             javaModeLabel.Visible = showJavaMode;
             javaExtractModeBox.Visible = showJavaMode;
             extractModeButton.Enabled = !busy;
-            looseModeButton.Enabled = !busy && IsExistingInput(pathBox.Text.Trim());
-            startButton.Enabled = !busy && (CanExtractAssets(engine) || IsExistingInput(pathBox.Text.Trim()));
-            collectLooseButton.Enabled = !busy && IsExistingInput(pathBox.Text.Trim());
+            looseModeButton.Enabled = !busy && GameFileLocator.IsExistingInput(pathBox.Text.Trim());
+            startButton.Enabled = !busy && (CanExtractAssets(engine) || GameFileLocator.IsExistingInput(pathBox.Text.Trim()));
+            collectLooseButton.Enabled = !busy && GameFileLocator.IsExistingInput(pathBox.Text.Trim());
             UpdateModeButtonTexts();
             UpdateUnlockerControls(busy);
 
@@ -1136,7 +1136,7 @@ namespace RpgmvpConverterWinForms
             extractionHintLabel.Text = T(engineInfo.HintEn, engineInfo.HintRu);
             if (engine == GameEngine.Renpy)
             {
-                extractionHintLabel.Text = FindRenpyArchives(pathBox.Text.Trim()).Count > 0
+                extractionHintLabel.Text = GameFileLocator.FindRenpyArchives(pathBox.Text.Trim()).Count > 0
                     ? T("RPA archives will be extracted into separate folders.", "Архивы RPA будут извлечены в отдельные папки.")
                     : T("No RPA archives found. Open Ren'Py resources will be collected.", "Архивы RPA не найдены. Будут собраны открытые ресурсы Ren'Py.");
             }
@@ -1149,7 +1149,7 @@ namespace RpgmvpConverterWinForms
 
         private void UpdateUnlockerControls(bool busy)
         {
-            string rootPath = InputDirectory(pathBox.Text.Trim());
+            string rootPath = GameFileLocator.InputDirectory(pathBox.Text.Trim());
             bool installed = GetUnlockerDirectories(rootPath).Any();
             UpdateUnlockerLayout(selectedEngine == GameEngine.Renpy || installed);
             bool canInstall = !busy && selectedEngine == GameEngine.Renpy && Directory.Exists(rootPath);
