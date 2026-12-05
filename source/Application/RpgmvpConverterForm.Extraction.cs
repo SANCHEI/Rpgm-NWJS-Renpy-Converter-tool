@@ -1108,43 +1108,17 @@ namespace RpgmvpConverterWinForms
             return new OperationResult(engineName, outputDir, copied.Extracted, copied.Bytes, 0, copied.Renamed, copied.Skipped, DateTime.UtcNow - start);
         }
 
-        private OperationResult RunLegacyRpgMakerExtraction(string inputPath, string outputDir)
+        private OperationResult RunRegisteredExtractor(string extractorId, string engineName, string inputPath, string outputDir)
         {
             DateTime start = DateTime.UtcNow;
-            Directory.CreateDirectory(outputDir);
-            List<string> archives = GameFileLocator.FindLegacyRpgMakerArchives(inputPath);
-            int extracted = 0;
-            long bytes = 0;
-            int errors = 0;
-            int renamed = 0;
-            int skipped = 0;
-            for (int i = 0; i < archives.Count; i++)
-            {
-                ThrowIfLocalCopyCancelled();
-                string archive = archives[i];
-                try
-                {
-                    bool renamedDirectory;
-                    string destination = ExtractionPathUtils.GetSafeOutputPath(outputDir, Path.Combine("archives", Path.GetFileNameWithoutExtension(archive)));
-                    destination = ExtractionPathUtils.GetUniqueDirectoryPath(destination, out renamedDirectory);
-                    Directory.CreateDirectory(destination);
-                    CollectorResult stats = LegacyRpgMakerExtractor.ExtractArchive(archive, destination);
-                    extracted += stats.Extracted;
-                    bytes += stats.Bytes;
-                    renamed += stats.Renamed;
-                    skipped += stats.Skipped;
-                    if (renamedDirectory) renamed++;
-                }
-                catch (Exception ex)
-                {
-                    errors++;
-                    SafeLog("WARN:" + archive + ":" + ex.Message);
-                }
-                UpdateLocalProgress("RPG Maker RGSS", i + 1, archives.Count, bytes);
-            }
+            ExtractionRequest request = new ExtractionRequest(inputPath, outputDir, ThrowIfLocalCopyCancelled, OnExtractionProgress, SafeLog);
+            CollectorResult result = AssetExtractorRegistry.Find(extractorId).Run(request);
+            return new OperationResult(engineName, outputDir, result.Extracted, result.Bytes, result.Errors, result.Renamed, result.Skipped, DateTime.UtcNow - start);
+        }
 
-            if (archives.Count == 0) skipped++;
-            return new OperationResult("RPG Maker XP/VX/VX Ace", outputDir, extracted, bytes, errors, renamed, skipped, DateTime.UtcNow - start);
+        private OperationResult RunLegacyRpgMakerExtraction(string inputPath, string outputDir)
+        {
+            return RunRegisteredExtractor("legacy-rpgmaker", "RPG Maker XP/VX/VX Ace", inputPath, outputDir);
         }
 
         private async Task StartLocalExtractionAsync(string engineName, string outputFolder, Func<string, string, OperationResult> extract)
@@ -1319,16 +1293,12 @@ namespace RpgmvpConverterWinForms
 
         private OperationResult RunFlashExtraction(string rootPath, string outputDir)
         {
-            DateTime start = DateTime.UtcNow;
-            CollectorResult result = AssetExtractorRegistry.Find("flash-swf").Extract(rootPath, outputDir);
-            return new OperationResult("Flash SWF experimental", outputDir, result.Extracted, result.Bytes, 0, result.Renamed, result.Skipped, DateTime.UtcNow - start);
+            return RunRegisteredExtractor("flash-swf", "Flash SWF experimental", rootPath, outputDir);
         }
 
         private OperationResult RunElectronExtraction(string rootPath, string outputDir)
         {
-            DateTime start = DateTime.UtcNow;
-            CollectorResult result = AssetExtractorRegistry.Find("electron-asar").Extract(rootPath, outputDir);
-            return new OperationResult("Electron ASAR", outputDir, result.Extracted, result.Bytes, 0, result.Renamed, result.Skipped, DateTime.UtcNow - start);
+            return RunRegisteredExtractor("electron-asar", "Electron ASAR", rootPath, outputDir);
         }
 
         private OperationResult RunWolfExtraction(string rootPath, string outputDir)

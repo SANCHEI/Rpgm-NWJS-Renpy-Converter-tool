@@ -444,7 +444,16 @@ namespace RpgmvpConverterWinForms
         /// <param name="renamed">Number of files renamed due to collisions.</param>
         /// <param name="skipped">Number of files skipped due to errors.</param>
         public CollectorResult(int extracted, long bytes, int renamed, int skipped)
+            : this(extracted, bytes, renamed, skipped, 0)
         {
+        }
+
+        /// <summary>
+        /// Creates a result that also counts failed items.
+        /// </summary>
+        public CollectorResult(int extracted, long bytes, int renamed, int skipped, int errors)
+        {
+            Errors = errors;
             Extracted = extracted;
             Bytes = bytes;
             Renamed = renamed;
@@ -459,5 +468,7 @@ namespace RpgmvpConverterWinForms
         public int Renamed { get; private set; }
         /// <summary>Number of files skipped due to errors.</summary>
         public int Skipped { get; private set; }
+        /// <summary>Number of inputs that failed as a whole.</summary>
+        public int Errors { get; private set; }
     }
 }

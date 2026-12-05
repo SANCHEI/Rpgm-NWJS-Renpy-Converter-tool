@@ -9,7 +9,24 @@ namespace RpgmvpConverterWinForms
         string Id { get; }
         string DisplayName { get; }
         bool CanExtract(string inputPath);
-        CollectorResult Extract(string inputPath, string outputDir);
+        /// <summary>
+        /// Extracts the input. Throws <see cref="OperationCanceledException"/> when the request is cancelled.
+        /// </summary>
+        CollectorResult Run(ExtractionRequest request);
+    }
+
+    internal abstract class AssetExtractorBase : IAssetExtractor
+    {
+        public abstract string Id { get; }
+        public abstract string DisplayName { get; }
+        public abstract bool CanExtract(string inputPath);
+        public abstract CollectorResult Run(ExtractionRequest request);
+
+        /// <summary>Runs without cancellation, progress or logging.</summary>
+        public CollectorResult Extract(string inputPath, string outputDir)
+        {
+            return Run(new ExtractionRequest(inputPath, outputDir));
+        }
     }
 
     internal static class AssetExtractorRegistry
