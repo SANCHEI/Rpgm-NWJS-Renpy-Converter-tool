@@ -117,7 +117,7 @@ namespace RpgmvpConverterWinForms
                 case 2:
                     comparison = delegate(string left, string right)
                     {
-                        int size = SafeFileLength(left).CompareTo(SafeFileLength(right));
+                        int size = ExtractionPathUtils.SafeFileLength(left).CompareTo(ExtractionPathUtils.SafeFileLength(right));
                         return size != 0 ? size : string.Compare(Path.GetFileName(left), Path.GetFileName(right), StringComparison.OrdinalIgnoreCase);
                     };
                     break;
@@ -240,12 +240,6 @@ namespace RpgmvpConverterWinForms
             }
 
             return path + Path.DirectorySeparatorChar;
-        }
-
-        private static long SafeFileLength(string path)
-        {
-            try { return new FileInfo(path).Length; }
-            catch { return 0; }
         }
 
         private static long SafeLastWriteTicks(string path)

@@ -111,7 +111,7 @@ namespace RpgmvpConverterWinForms
                 if (isCancelled != null && isCancelled())
                     throw new OperationCanceledException();
                 if (log != null)
-                    log("Processing DPM: " + MakeRelativeSafe(gamePath, archive));
+                    log("Processing DPM: " + ExtractionPathUtils.MakeRelativeSafe(gamePath, archive));
                 try
                 {
                     List<DpmEntry> entries = ParseTable(archive);
@@ -235,19 +235,6 @@ namespace RpgmvpConverterWinForms
             catch { }
             try { return Encoding.GetEncoding(932).GetString(bytes); }
             catch { return Encoding.UTF8.GetString(bytes); }
-        }
-
-        private static string MakeRelativeSafe(string rootPath, string path)
-        {
-            try
-            {
-                string root = Path.GetFullPath(rootPath).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-                string full = Path.GetFullPath(path);
-                if (full.StartsWith(root, StringComparison.OrdinalIgnoreCase))
-                    return full.Substring(root.Length);
-            }
-            catch { }
-            return path;
         }
 
         private static uint ReadU32(byte[] buffer, int offset)

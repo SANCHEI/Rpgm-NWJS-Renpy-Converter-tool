@@ -134,7 +134,7 @@ namespace RpgmvpConverterWinForms
                         using (FileStream output = File.Create(destination))
                             ArchiveSafetyPolicy.CopyLimited(input, output, entry.Length);
                         extracted++;
-                        bytes += SafeFileLength(destination);
+                        bytes += ExtractionPathUtils.SafeFileLength(destination);
                     }
                     catch (Exception ex)
                     {
@@ -201,12 +201,6 @@ namespace RpgmvpConverterWinForms
         private void ThrowIfCancelled()
         {
             if (isCancelled()) throw new OperationCanceledException();
-        }
-
-        private static long SafeFileLength(string path)
-        {
-            try { return new FileInfo(path).Length; }
-            catch { return 0; }
         }
 
         private sealed class CopyStats

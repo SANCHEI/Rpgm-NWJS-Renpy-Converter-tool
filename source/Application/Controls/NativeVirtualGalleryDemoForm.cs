@@ -2008,19 +2008,7 @@ namespace GameAssetTool.ApplicationUi
             CancelFiltering();
             CancelIndexing();
             ClearPreviewImageOnly();
-            TryDeleteDirectory(sessionManifestDir);
-        }
-
-        private static void TryDeleteDirectory(string path)
-        {
-            try
-            {
-                if (!string.IsNullOrWhiteSpace(path) && Directory.Exists(path))
-                    Directory.Delete(path, true);
-            }
-            catch
-            {
-            }
+            ExtractionPathUtils.TryDeleteDirectory(sessionManifestDir);
         }
 
         private void CancelFiltering()

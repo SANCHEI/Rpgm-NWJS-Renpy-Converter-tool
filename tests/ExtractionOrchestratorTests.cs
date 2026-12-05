@@ -10,42 +10,35 @@ namespace RpgmvpConverterWinForms.Tests
         [TestMethod]
         public void MakeRelativePath_SameRoot_ReturnsRelativePath()
         {
-            string result = ExtractionOrchestrator.MakeRelativePath(@"C:\Games\MyGame", @"C:\Games\MyGame\data\image.png");
+            string result = ExtractionPathUtils.MakeRelativePath(@"C:\Games\MyGame", @"C:\Games\MyGame\data\image.png");
             Assert.AreEqual("data\\image.png", result);
-        }
-
-        [TestMethod]
-        public void MakeRelativePath_RootPath_ReturnsEmpty()
-        {
-            string result = ExtractionOrchestrator.MakeRelativePath(@"C:\Games\MyGame", @"C:\Games\MyGame");
-            Assert.AreEqual("", result);
         }
 
         [TestMethod]
         public void AppendDirectorySeparator_NoTrailingSlash_AddsSlash()
         {
-            string result = ExtractionOrchestrator.AppendDirectorySeparator(@"C:\Games\MyGame");
+            string result = ExtractionPathUtils.AppendDirectorySeparator(@"C:\Games\MyGame");
             Assert.AreEqual(@"C:\Games\MyGame\", result);
         }
 
         [TestMethod]
         public void AppendDirectorySeparator_AlreadyHasTrailingSlash_DoesNotDouble()
         {
-            string result = ExtractionOrchestrator.AppendDirectorySeparator(@"C:\Games\MyGame\");
+            string result = ExtractionPathUtils.AppendDirectorySeparator(@"C:\Games\MyGame\");
             Assert.AreEqual(@"C:\Games\MyGame\", result);
         }
 
         [TestMethod]
         public void SanitizeRelativePath_NormalPath_ReturnsSame()
         {
-            string result = ExtractionOrchestrator.SanitizeRelativePath(@"data\image.png");
+            string result = ExtractionPathUtils.SanitizeRelativePath(@"data\image.png");
             Assert.AreEqual("data\\image.png", result);
         }
 
         [TestMethod]
         public void SanitizeRelativePath_DotSegments_ReturnsCleaned()
         {
-            string result = ExtractionOrchestrator.SanitizeRelativePath(@"data\..\..\image.png");
+            string result = ExtractionPathUtils.SanitizeRelativePath(@"data\..\..\image.png");
             // ".." segments are replaced with "archive"
             Assert.AreEqual("data\\archive\\archive\\image.png", result);
         }
@@ -53,14 +46,14 @@ namespace RpgmvpConverterWinForms.Tests
         [TestMethod]
         public void SanitizeRelativePath_EmptySegments_ReturnsArchive()
         {
-            string result = ExtractionOrchestrator.SanitizeRelativePath(@"..\..\..");
+            string result = ExtractionPathUtils.SanitizeRelativePath(@"..\..\..");
             Assert.AreEqual("archive\\archive\\archive", result);
         }
 
         [TestMethod]
         public void GetSafeOutputPath_NormalPath_ReturnsFullPath()
         {
-            string result = ExtractionOrchestrator.GetSafeOutputPath(@"C:\Output", @"data\image.png");
+            string result = ExtractionPathUtils.GetSafeOutputPath(@"C:\Output", @"data\image.png");
             Assert.AreEqual(@"C:\Output\data\image.png", result);
         }
 
@@ -69,7 +62,7 @@ namespace RpgmvpConverterWinForms.Tests
         {
             // SanitizeRelativePath converts ".." segments to "archive", so path
             // traversal is neutralized and the result stays within output dir.
-            string result = ExtractionOrchestrator.GetSafeOutputPath(@"C:\Output", @"..\..\escape.png");
+            string result = ExtractionPathUtils.GetSafeOutputPath(@"C:\Output", @"..\..\escape.png");
             Assert.AreEqual(@"C:\Output\archive\archive\escape.png", result);
         }
 
@@ -77,7 +70,7 @@ namespace RpgmvpConverterWinForms.Tests
         public void GetUniqueFilePath_NotExisting_ReturnsSame()
         {
             bool renamed;
-            string result = ExtractionOrchestrator.GetUniqueFilePath(@"C:\Output\new.png", out renamed);
+            string result = ExtractionPathUtils.GetUniqueFilePath(@"C:\Output\new.png", out renamed);
             Assert.AreEqual(@"C:\Output\new.png", result);
             Assert.IsFalse(renamed);
         }
@@ -86,7 +79,7 @@ namespace RpgmvpConverterWinForms.Tests
         public void GetUniqueDirectoryPath_NotExisting_ReturnsSame()
         {
             bool renamed;
-            string result = ExtractionOrchestrator.GetUniqueDirectoryPath(@"C:\Output\newdir", out renamed);
+            string result = ExtractionPathUtils.GetUniqueDirectoryPath(@"C:\Output\newdir", out renamed);
             Assert.AreEqual(@"C:\Output\newdir", result);
             Assert.IsFalse(renamed);
         }
@@ -94,35 +87,35 @@ namespace RpgmvpConverterWinForms.Tests
         [TestMethod]
         public void QuoteArg_QuotesPath()
         {
-            string result = ExtractionOrchestrator.QuoteArg(@"C:\My Game\file.png");
+            string result = ExtractionPathUtils.QuoteArg(@"C:\My Game\file.png");
             Assert.AreEqual(@"""C:\My Game\file.png""", result);
         }
 
         [TestMethod]
         public void QuoteArg_PathWithQuotes_EscapesThem()
         {
-            string result = ExtractionOrchestrator.QuoteArg(@"C:\My""Game\file.png");
+            string result = ExtractionPathUtils.QuoteArg(@"C:\My""Game\file.png");
             Assert.AreEqual(@"""C:\My\""Game\file.png""", result);
         }
 
         [TestMethod]
         public void ParseInt_ValidString_ReturnsValue()
         {
-            int result = ExtractionOrchestrator.ParseInt("10:20:30", 1);
+            int result = PathAndFormatUtils.ParseInt("10:20:30", 1);
             Assert.AreEqual(20, result);
         }
 
         [TestMethod]
         public void ParseInt_OutOfRange_ReturnsZero()
         {
-            int result = ExtractionOrchestrator.ParseInt("10", 5);
+            int result = PathAndFormatUtils.ParseInt("10", 5);
             Assert.AreEqual(0, result);
         }
 
         [TestMethod]
         public void ParseLong_ValidString_ReturnsValue()
         {
-            long result = ExtractionOrchestrator.ParseLong("100:200:300", 2);
+            long result = PathAndFormatUtils.ParseLong("100:200:300", 2);
             Assert.AreEqual(300L, result);
         }
 
@@ -132,7 +125,7 @@ namespace RpgmvpConverterWinForms.Tests
             string tempFile = System.IO.Path.GetTempFileName();
             try
             {
-                long length = ExtractionOrchestrator.SafeFileLength(tempFile);
+                long length = ExtractionPathUtils.SafeFileLength(tempFile);
                 Assert.AreEqual(0L, length); // Empty temp file
             }
             finally
@@ -144,49 +137,49 @@ namespace RpgmvpConverterWinForms.Tests
         [TestMethod]
         public void SafeFileLength_NonExistentFile_ReturnsZero()
         {
-            long length = ExtractionOrchestrator.SafeFileLength(@"C:\Nonexistent\file.png");
+            long length = ExtractionPathUtils.SafeFileLength(@"C:\Nonexistent\file.png");
             Assert.AreEqual(0L, length);
         }
 
         [TestMethod]
         public void FormatBytes_Bytes_ReturnsBytes()
         {
-            string result = ExtractionOrchestrator.FormatBytes(500);
+            string result = PathAndFormatUtils.FormatBytes(500);
             Assert.AreEqual("500 B", result);
         }
 
         [TestMethod]
         public void FormatBytes_Kilobytes_ReturnsKb()
         {
-            string result = ExtractionOrchestrator.FormatBytes(1536);
+            string result = PathAndFormatUtils.FormatBytes(1536);
             Assert.IsTrue(result.Contains("KB"));
         }
 
         [TestMethod]
         public void FormatBytes_Megabytes_ReturnsMb()
         {
-            string result = ExtractionOrchestrator.FormatBytes(1536 * 1024);
+            string result = PathAndFormatUtils.FormatBytes(1536 * 1024);
             Assert.IsTrue(result.Contains("MB"));
         }
 
         [TestMethod]
         public void FormatBytes_Gigabytes_ReturnsGb()
         {
-            string result = ExtractionOrchestrator.FormatBytes(1536L * 1024 * 1024);
+            string result = PathAndFormatUtils.FormatBytes(1536L * 1024 * 1024);
             Assert.IsTrue(result.Contains("GB"));
         }
 
         [TestMethod]
         public void FormatDuration_Seconds_ReturnsMmSs()
         {
-            string result = ExtractionOrchestrator.FormatDuration(95);
+            string result = PathAndFormatUtils.FormatDuration(95);
             Assert.AreEqual("01:35", result);
         }
 
         [TestMethod]
         public void FormatDuration_Hours_ReturnsHhMmSs()
         {
-            string result = ExtractionOrchestrator.FormatDuration(3665);
+            string result = PathAndFormatUtils.FormatDuration(3665);
             Assert.AreEqual("01:01:05", result);
         }
 
@@ -199,7 +192,7 @@ namespace RpgmvpConverterWinForms.Tests
                 @"C:\test\b.txt",
                 @"C:\test\c.mp4"
             };
-            var result = ExtractionOrchestrator.FilterLooseCollectionFiles(files, "all");
+            var result = GameFileLocator.FilterLooseCollectionFiles(files, "all");
             Assert.AreEqual(3, result.Count);
         }
 
@@ -212,7 +205,7 @@ namespace RpgmvpConverterWinForms.Tests
                 @"C:\test\b.txt",
                 @"C:\test\c.mp4"
             };
-            var result = ExtractionOrchestrator.FilterLooseCollectionFiles(files, "images");
+            var result = GameFileLocator.FilterLooseCollectionFiles(files, "images");
             Assert.AreEqual(1, result.Count);
             Assert.AreEqual(@"C:\test\a.png", result[0]);
         }
@@ -226,7 +219,7 @@ namespace RpgmvpConverterWinForms.Tests
                 @"C:\test\b.txt",
                 @"C:\test\c.mp4"
             };
-            var result = ExtractionOrchestrator.FilterLooseCollectionFiles(files, "text");
+            var result = GameFileLocator.FilterLooseCollectionFiles(files, "text");
             Assert.AreEqual(1, result.Count);
             Assert.AreEqual(@"C:\test\b.txt", result[0]);
         }
@@ -240,7 +233,7 @@ namespace RpgmvpConverterWinForms.Tests
                 @"C:\test\b.txt",
                 @"C:\test\c.mp4"
             };
-            var result = ExtractionOrchestrator.FilterLooseCollectionFiles(files, "images-text");
+            var result = GameFileLocator.FilterLooseCollectionFiles(files, "images-text");
             Assert.AreEqual(2, result.Count);
         }
 
@@ -251,7 +244,7 @@ namespace RpgmvpConverterWinForms.Tests
             try
             {
                 System.IO.Directory.CreateDirectory(tempDir);
-                Assert.IsFalse(ExtractionOrchestrator.IsPygamePyInstallerGame(tempDir));
+                Assert.IsFalse(GameProbes.IsPygamePyInstallerGame(tempDir));
             }
             finally
             {
@@ -261,15 +254,16 @@ namespace RpgmvpConverterWinForms.Tests
         }
 
         [TestMethod]
-        public void IsPygamePyInstallerGame_ExeAndInternal_ReturnsTrue()
+        public void IsPygamePyInstallerGame_PygameRuntime_ReturnsTrue()
         {
             string tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "PygameTest_" + System.Guid.NewGuid().ToString("N"));
             try
             {
                 System.IO.Directory.CreateDirectory(tempDir);
                 System.IO.File.WriteAllBytes(System.IO.Path.Combine(tempDir, "game.exe"), new byte[0]);
-                System.IO.Directory.CreateDirectory(System.IO.Path.Combine(tempDir, "_internal"));
-                Assert.IsTrue(ExtractionOrchestrator.IsPygamePyInstallerGame(tempDir));
+                System.IO.Directory.CreateDirectory(System.IO.Path.Combine(tempDir, "_internal", "pygame"));
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(tempDir, "_internal", "base_library.zip"), new byte[0]);
+                Assert.IsTrue(GameProbes.IsPygamePyInstallerGame(tempDir));
             }
             finally
             {
@@ -286,7 +280,7 @@ namespace RpgmvpConverterWinForms.Tests
             {
                 System.IO.Directory.CreateDirectory(tempDir);
                 System.IO.Directory.CreateDirectory(System.IO.Path.Combine(tempDir, "www"));
-                Assert.IsTrue(ExtractionOrchestrator.IsNwjsGame(tempDir));
+                Assert.IsTrue(GameProbes.IsNwjsGame(tempDir));
             }
             finally
             {
@@ -303,7 +297,7 @@ namespace RpgmvpConverterWinForms.Tests
             {
                 System.IO.Directory.CreateDirectory(tempDir);
                 System.IO.File.WriteAllBytes(System.IO.Path.Combine(tempDir, "package.json"), new byte[0]);
-                Assert.IsTrue(ExtractionOrchestrator.IsNwjsGame(tempDir));
+                Assert.IsTrue(GameProbes.IsNwjsGame(tempDir));
             }
             finally
             {

@@ -335,7 +335,7 @@ namespace RpgmvpConverterWinForms
             }
             finally
             {
-                TryDeleteFile(tempFile);
+                ExtractionPathUtils.TryDeleteFile(tempFile);
             }
         }
 
@@ -391,10 +391,10 @@ namespace RpgmvpConverterWinForms
             foreach (string relative in manifest.InstalledFiles.OrderByDescending(delegate(string item) { return item.Length; }))
             {
                 string path = SafeDestination(rootPath, relative);
-                TryDeleteFile(path);
+                ExtractionPathUtils.TryDeleteFile(path);
                 TryDeleteEmptyParents(Path.GetDirectoryName(path), rootPath);
             }
-            TryDeleteFile(GetManifestPath(rootPath));
+            ExtractionPathUtils.TryDeleteFile(GetManifestPath(rootPath));
         }
 
         public static UnityDoorstopDiagnostic DiagnoseDoorstop(string rootPath)
@@ -533,7 +533,7 @@ namespace RpgmvpConverterWinForms
             }
             finally
             {
-                TryDeleteDirectory(transactionRoot);
+                ExtractionPathUtils.TryDeleteDirectory(transactionRoot);
             }
         }
 
@@ -554,12 +554,12 @@ namespace RpgmvpConverterWinForms
                 }
                 else
                 {
-                    TryDeleteFile(destination);
+                    ExtractionPathUtils.TryDeleteFile(destination);
                     TryDeleteEmptyParents(Path.GetDirectoryName(destination), rootPath);
                 }
             }
             if (originalManifestJson == null)
-                TryDeleteFile(GetManifestPath(rootPath));
+                ExtractionPathUtils.TryDeleteFile(GetManifestPath(rootPath));
             else
                 File.WriteAllText(GetManifestPath(rootPath), originalManifestJson, new UTF8Encoding(false));
         }
@@ -744,18 +744,6 @@ namespace RpgmvpConverterWinForms
             WebClient client = new WebClient();
             client.Headers[HttpRequestHeader.UserAgent] = "GameAssetTool/2.5.7";
             return client;
-        }
-
-        private static void TryDeleteFile(string path)
-        {
-            try { if (File.Exists(path)) File.Delete(path); }
-            catch { }
-        }
-
-        private static void TryDeleteDirectory(string path)
-        {
-            try { if (Directory.Exists(path)) Directory.Delete(path, true); }
-            catch { }
         }
 
         private static void TryDeleteEmptyParents(string directory, string rootPath)

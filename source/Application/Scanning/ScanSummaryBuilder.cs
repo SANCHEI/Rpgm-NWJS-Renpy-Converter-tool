@@ -37,7 +37,7 @@ namespace RpgmvpConverterWinForms
                 if (direct != GameEngine.Unknown)
                 {
                     List<string> single = new List<string> { Path.GetFullPath(inputPath) };
-                    long singleBytes = PathAndFormatUtils.SafeFileLength(inputPath);
+                    long singleBytes = ExtractionPathUtils.SafeFileLength(inputPath);
                     Dictionary<string, long> singleMap = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
                     singleMap[single[0]] = singleBytes;
                     string singleRoute = direct == GameEngine.AndroidApk
@@ -251,7 +251,7 @@ namespace RpgmvpConverterWinForms
                 long len;
                 if (!lengthMap.TryGetValue(path, out len))
                 {
-                    len = PathAndFormatUtils.SafeFileLength(path);
+                    len = ExtractionPathUtils.SafeFileLength(path);
                     lengthMap[path] = len;
                 }
                 bytes += len;
@@ -279,7 +279,7 @@ namespace RpgmvpConverterWinForms
                 Directory.CreateDirectory(outputDir);
 
                 ProcessStartInfo psi = PortableRuntime.CreatePythonProcessInfo();
-                psi.Arguments = PathAndFormatUtils.QuoteArg(scriptPath);
+                psi.Arguments = ExtractionPathUtils.QuoteArg(scriptPath);
                 psi.EnvironmentVariables["GAME_PATH"] = rootPath;
                 psi.EnvironmentVariables["OUTPUT_PATH"] = outputDir;
                 psi.EnvironmentVariables["EXTRACT_MODE"] = string.IsNullOrWhiteSpace(unityMode) ? "media" : unityMode;
@@ -458,24 +458,8 @@ namespace RpgmvpConverterWinForms
             if (ordered.Count == 0) return "";
             return string.Join("; ", ordered.Select(delegate(KeyValuePair<string, long> x)
             {
-                return ShortenPathLocal(MakeRelativePathSafeLocal(rootPath, x.Key), 88) + " (" + PathAndFormatUtils.FormatBytes(x.Value) + ")";
+                return ShortenPathLocal(ExtractionPathUtils.MakeRelativePathOrOriginal(rootPath, x.Key), 88) + " (" + PathAndFormatUtils.FormatBytes(x.Value) + ")";
             }).ToArray());
-        }
-
-        internal static string MakeRelativePathSafeLocal(string rootPath, string path)
-        {
-            try
-            {
-                if (string.IsNullOrWhiteSpace(rootPath)) return path;
-                string root = rootPath.EndsWith(Path.DirectorySeparatorChar.ToString()) ? rootPath : rootPath + Path.DirectorySeparatorChar;
-                Uri rootUri = new Uri(Path.GetFullPath(root));
-                Uri fileUri = new Uri(Path.GetFullPath(path));
-                return Uri.UnescapeDataString(rootUri.MakeRelativeUri(fileUri).ToString()).Replace('/', Path.DirectorySeparatorChar);
-            }
-            catch
-            {
-                return path;
-            }
         }
 
         internal static string ShortenPathLocal(string value, int maxLength)

@@ -273,7 +273,7 @@ namespace RpgmvpConverterWinForms
             {
                 foreach (string file in GameFileLocator.GetFilesToConvert(rootPath))
                 {
-                    if (PathAndFormatUtils.SafeFileLength(file) <= 32) continue;
+                    if (ExtractionPathUtils.SafeFileLength(file) <= 32) continue;
                     byte[] bytes;
                     try { bytes = File.ReadAllBytes(file); }
                     catch { continue; }
@@ -340,11 +340,11 @@ namespace RpgmvpConverterWinForms
             for (int i = 0; i < archives.Count; i++)
             {
                 string archive = archives[i];
-                string relative = PathAndFormatUtils.MakeRelativePath(gameFolder, archive);
+                string relative = ExtractionPathUtils.MakeRelativePath(gameFolder, archive);
                 string subfolder = Path.ChangeExtension(relative, null);
-                string archiveOutput = Path.Combine(outputDir, PathAndFormatUtils.SanitizeRelativePath(subfolder));
+                string archiveOutput = Path.Combine(outputDir, ExtractionPathUtils.SanitizeRelativePath(subfolder));
                 bool pathRenamed;
-                archiveOutput = PathAndFormatUtils.GetUniqueDirectoryPath(archiveOutput, out pathRenamed);
+                archiveOutput = ExtractionPathUtils.GetUniqueDirectoryPath(archiveOutput, out pathRenamed);
                 if (pathRenamed) renamed++;
                 Directory.CreateDirectory(archiveOutput);
 
@@ -372,7 +372,7 @@ namespace RpgmvpConverterWinForms
                 }
 
                 ProcessStartInfo psi = CreatePythonProcessInfo();
-                psi.Arguments = "-m unrpa -m -p " + PathAndFormatUtils.QuoteArg(archiveOutput) + " " + PathAndFormatUtils.QuoteArg(archive);
+                psi.Arguments = "-m unrpa -m -p " + ExtractionPathUtils.QuoteArg(archiveOutput) + " " + ExtractionPathUtils.QuoteArg(archive);
                 int exitCode = processRunner.Run(psi, delegate(string line) { SafeLog(line); });
                 if (exitCode != 0) errors++;
             }
@@ -426,7 +426,7 @@ namespace RpgmvpConverterWinForms
             bool includeBundles = true;
             if (bundles.Count > 0)
             {
-                long bytes = bundles.Sum(delegate(string file) { return PathAndFormatUtils.SafeFileLength(file); });
+                long bytes = bundles.Sum(delegate(string file) { return ExtractionPathUtils.SafeFileLength(file); });
                 includeBundles = MessageBox.Show(
                     "Found " + bundles.Count + " Unity bundle-like file(s), " + PathAndFormatUtils.FormatBytes(bytes) + ".\n\nExtract .bundle/.unity3d and Addressables UnityFS archives too?",
                     "Unity Bundles",
@@ -470,7 +470,7 @@ namespace RpgmvpConverterWinForms
             string unityPhase = "scan";
 
             ProcessStartInfo psi = CreatePythonProcessInfo();
-            psi.Arguments = PathAndFormatUtils.QuoteArg(scriptPath);
+            psi.Arguments = ExtractionPathUtils.QuoteArg(scriptPath);
             config.ApplyTo(psi, rootPath, outputDir);
 
             int exitCode = processRunner.Run(psi, delegate(string line)
@@ -616,14 +616,14 @@ namespace RpgmvpConverterWinForms
                 ThrowIfLocalCopyCancelled();
                 try
                 {
-                    string originalRelative = PathAndFormatUtils.MakeRelativePath(rootPath, source);
+                    string originalRelative = ExtractionPathUtils.MakeRelativePath(rootPath, source);
                     string relative = HiddenMediaExtensions.NormalizeRelativePath(originalRelative, source);
                     FileExporter.DeleteStaleRenamedOutput(outputDir, Path.Combine("loose", originalRelative), Path.Combine("loose", relative));
-                    string destination = PathAndFormatUtils.GetSafeOutputPath(outputDir, Path.Combine("loose", relative));
+                    string destination = ExtractionPathUtils.GetSafeOutputPath(outputDir, Path.Combine("loose", relative));
                     Directory.CreateDirectory(Path.GetDirectoryName(destination));
                     File.Copy(source, destination, true);
                     extracted++;
-                    bytes += PathAndFormatUtils.SafeFileLength(destination);
+                    bytes += ExtractionPathUtils.SafeFileLength(destination);
                 }
                 catch (Exception ex)
                 {
@@ -956,7 +956,7 @@ namespace RpgmvpConverterWinForms
             int skipped = 0;
 
             ProcessStartInfo psi = CreatePythonProcessInfo();
-            psi.Arguments = PathAndFormatUtils.QuoteArg(scriptPath);
+            psi.Arguments = ExtractionPathUtils.QuoteArg(scriptPath);
             psi.EnvironmentVariables["GAME_PATH"] = rootPath;
             psi.EnvironmentVariables["OUTPUT_PATH"] = outputDir;
             psi.EnvironmentVariables["OPTIONAL_KEY"] = optionalKey;
@@ -1059,7 +1059,7 @@ namespace RpgmvpConverterWinForms
             string root = GameFileLocator.GetPygamePyInstallerRoot(inputPath);
             List<string> loose = AssetCollectors.GetLooseResourceFiles(root, outputDir);
             CollectorResult copied = AssetCollectors.CopyFiles(root, loose, outputDir, "loose");
-            CollectorResult decoded = ExtractionOrchestrator.DecodePygameDatImages(root, Path.Combine(outputDir, "decoded-dat"));
+            CollectorResult decoded = PygameDatDecoder.DecodePygameDatImages(root, Path.Combine(outputDir, "decoded-dat"));
             return new OperationResult("Pygame / PyInstaller", outputDir, copied.Extracted + decoded.Extracted, copied.Bytes + decoded.Bytes, 0, copied.Renamed + decoded.Renamed, copied.Skipped + decoded.Skipped, DateTime.UtcNow - start);
         }
 
@@ -1125,8 +1125,8 @@ namespace RpgmvpConverterWinForms
                 try
                 {
                     bool renamedDirectory;
-                    string destination = PathAndFormatUtils.GetSafeOutputPath(outputDir, Path.Combine("archives", Path.GetFileNameWithoutExtension(archive)));
-                    destination = PathAndFormatUtils.GetUniqueDirectoryPath(destination, out renamedDirectory);
+                    string destination = ExtractionPathUtils.GetSafeOutputPath(outputDir, Path.Combine("archives", Path.GetFileNameWithoutExtension(archive)));
+                    destination = ExtractionPathUtils.GetUniqueDirectoryPath(destination, out renamedDirectory);
                     Directory.CreateDirectory(destination);
                     CollectorResult stats = LegacyRpgMakerExtractor.ExtractArchive(archive, destination);
                     extracted += stats.Extracted;
@@ -1358,8 +1358,8 @@ namespace RpgmvpConverterWinForms
                         FileName = cliPath,
                         WorkingDirectory = staging,
                         Arguments = !string.IsNullOrWhiteSpace(gameExe)
-                            ? PathAndFormatUtils.QuoteArg(gameExe)
-                            : string.Join(" ", stagedArchives.Select(PathAndFormatUtils.QuoteArg)),
+                            ? ExtractionPathUtils.QuoteArg(gameExe)
+                            : string.Join(" ", stagedArchives.Select(ExtractionPathUtils.QuoteArg)),
                         UseShellExecute = false,
                         RedirectStandardOutput = true,
                         RedirectStandardError = true,
@@ -1379,7 +1379,7 @@ namespace RpgmvpConverterWinForms
                             continue;
                         }
 
-                        string relative = Path.ChangeExtension(PathAndFormatUtils.MakeRelativePath(staging, stagedArchive), null);
+                        string relative = Path.ChangeExtension(ExtractionPathUtils.MakeRelativePath(staging, stagedArchive), null);
                         NwjsCopyStats copied = fileExporter.CopyLooseFiles(unpacked, GameFileLocator.EnumerateFilesSafe(unpacked, "*.*").ToList(), outputDir, Path.Combine("archives", relative));
                         extracted += copied.Extracted;
                         bytes += copied.Bytes;
@@ -1409,7 +1409,7 @@ namespace RpgmvpConverterWinForms
                 return;
             }
             string extractionInput = File.Exists(inputPath) ? Path.GetFullPath(inputPath) : outputRoot;
-            string outputName = File.Exists(inputPath) ? PathAndFormatUtils.SanitizeRelativePath(Path.GetFileNameWithoutExtension(inputPath)) : "godot";
+            string outputName = File.Exists(inputPath) ? ExtractionPathUtils.SanitizeRelativePath(Path.GetFileNameWithoutExtension(inputPath)) : "godot";
             string outputDir = Path.Combine(outputRoot, "extracted", outputName);
             lastOutputDir = outputDir;
             if (!await TryResetExtractionRootForOutputAsync(outputDir)) return;
@@ -1507,7 +1507,7 @@ namespace RpgmvpConverterWinForms
             int skipped = 0;
 
             ProcessStartInfo psi = CreatePythonProcessInfo();
-            psi.Arguments = PathAndFormatUtils.QuoteArg(scriptPath);
+            psi.Arguments = ExtractionPathUtils.QuoteArg(scriptPath);
             psi.EnvironmentVariables["GAME_PATH"] = rootPath;
             psi.EnvironmentVariables["OUTPUT_PATH"] = outputDir;
             psi.EnvironmentVariables["OPTIONAL_KEY"] = optionalKey;

@@ -28,7 +28,7 @@ namespace RpgmvpConverterWinForms
                 report.AppendLine();
                 report.AppendLine("Archive candidates:");
                 foreach (string archive in archives.Take(80))
-                    report.AppendLine("- " + PathAndFormatUtils.MakeRelativePath(rootPath, archive) + " | " + PathAndFormatUtils.FormatBytes(PathAndFormatUtils.SafeFileLength(archive)));
+                    report.AppendLine("- " + ExtractionPathUtils.MakeRelativePath(rootPath, archive) + " | " + PathAndFormatUtils.FormatBytes(ExtractionPathUtils.SafeFileLength(archive)));
                 if (archives.Count > 80) report.AppendLine("- ...");
                 report.AppendLine();
                 report.AppendLine("Notes:");
@@ -44,8 +44,8 @@ namespace RpgmvpConverterWinForms
             List<string> result = new List<string>();
             foreach (string archive in archives)
             {
-                string relative = PathAndFormatUtils.MakeRelativePath(rootPath, archive);
-                string destination = PathAndFormatUtils.GetSafeChildPath(staging, relative);
+                string relative = ExtractionPathUtils.MakeRelativePath(rootPath, archive);
+                string destination = ExtractionPathUtils.GetSafeChildPath(staging, relative);
                 Directory.CreateDirectory(Path.GetDirectoryName(destination));
                 File.Copy(archive, destination, true);
                 result.Add(destination);
@@ -55,7 +55,7 @@ namespace RpgmvpConverterWinForms
             {
                 string source = Path.Combine(rootPath, name);
                 if (File.Exists(source))
-                    File.Copy(source, PathAndFormatUtils.GetSafeChildPath(staging, name), true);
+                    File.Copy(source, ExtractionPathUtils.GetSafeChildPath(staging, name), true);
             }
             return result;
         }

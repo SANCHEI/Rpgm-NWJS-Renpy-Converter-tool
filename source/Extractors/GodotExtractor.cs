@@ -129,7 +129,7 @@ namespace RpgmvpConverterWinForms
                 if (isCancelled != null && isCancelled())
                     throw new OperationCanceledException();
                 if (log != null)
-                    log("Processing PCK: " + MakeRelativeSafe(gamePath, archive));
+                    log("Processing PCK: " + ExtractionPathUtils.MakeRelativeSafe(gamePath, archive));
                 try
                 {
                     GodotExtractionResult one = ExtractArchive(archive, outputPath, keys, log, isCancelled);
@@ -942,19 +942,6 @@ namespace RpgmvpConverterWinForms
                 if (match) return i;
             }
             return -1;
-        }
-
-        private static string MakeRelativeSafe(string rootPath, string path)
-        {
-            try
-            {
-                string root = Path.GetFullPath(rootPath).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-                string full = Path.GetFullPath(path);
-                if (full.StartsWith(root, StringComparison.OrdinalIgnoreCase))
-                    return full.Substring(root.Length);
-            }
-            catch { }
-            return path;
         }
 
         private static string NormalizeName(string value)

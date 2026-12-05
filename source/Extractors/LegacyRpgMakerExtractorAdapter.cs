@@ -59,7 +59,7 @@ namespace RpgmvpConverterWinForms
                 {
                     string archiveName = Path.GetFileNameWithoutExtension(archive);
                     string archiveOutput = ExtractionPathUtils.GetSafeOutputPath(outputDir, Path.Combine("archives", archiveName));
-                    archiveOutput = GetUniqueDirectoryPath(archiveOutput, out bool _);
+                    archiveOutput = ExtractionPathUtils.GetUniqueDirectoryPath(archiveOutput, out bool _);
                     Directory.CreateDirectory(archiveOutput);
                     CollectorResult stats = LegacyRpgMakerExtractor.ExtractArchive(archive, archiveOutput);
                     extracted += stats.Extracted;
@@ -73,19 +73,6 @@ namespace RpgmvpConverterWinForms
                 }
             }
             return new CollectorResult(extracted, bytes, renamed, skipped);
-        }
-
-        private static string GetUniqueDirectoryPath(string path, out bool renamed)
-        {
-            string candidate = path;
-            int suffix = 2;
-            while (Directory.Exists(candidate))
-            {
-                candidate = path + " (" + suffix + ")";
-                suffix++;
-            }
-            renamed = !string.Equals(candidate, path, StringComparison.OrdinalIgnoreCase);
-            return candidate;
         }
     }
 }

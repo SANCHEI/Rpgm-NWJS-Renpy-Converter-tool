@@ -114,7 +114,7 @@ namespace RpgmvpConverterWinForms
                     throw new OperationCanceledException();
                 string archive = archives[i];
                 if (log != null)
-                    log("Processing XP3: " + MakeRelativeSafe(gamePath, archive));
+                    log("Processing XP3: " + ExtractionPathUtils.MakeRelativeSafe(gamePath, archive));
                 try
                 {
                     Xp3ExtractionResult one = ExtractArchive(archive, outputPath, log);
@@ -515,19 +515,6 @@ namespace RpgmvpConverterWinForms
             }
             if (parts.Count == 0) return "asset";
             return string.Join(Path.DirectorySeparatorChar.ToString(), parts.ToArray());
-        }
-
-        private static string MakeRelativeSafe(string rootPath, string path)
-        {
-            try
-            {
-                string root = Path.GetFullPath(rootPath).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-                string full = Path.GetFullPath(path);
-                if (full.StartsWith(root, StringComparison.OrdinalIgnoreCase))
-                    return full.Substring(root.Length);
-            }
-            catch { }
-            return path;
         }
 
         private static bool StartsWith(byte[] data, byte[] prefix)

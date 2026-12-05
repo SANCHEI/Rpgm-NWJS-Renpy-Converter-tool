@@ -277,8 +277,8 @@ namespace RpgmvpConverterWinForms
 
         internal static List<string> GetLooseFiles(string sourceRoot, string outputDir)
         {
-            string outputPrefix = PathAndFormatUtils.AppendDirectorySeparator(Path.GetFullPath(outputDir));
-            string extractedPrefix = PathAndFormatUtils.AppendDirectorySeparator(Path.GetFullPath(Path.Combine(sourceRoot, "extracted")));
+            string outputPrefix = ExtractionPathUtils.AppendDirectorySeparator(Path.GetFullPath(outputDir));
+            string extractedPrefix = ExtractionPathUtils.AppendDirectorySeparator(Path.GetFullPath(Path.Combine(sourceRoot, "extracted")));
             return EnumerateFilesSafe(sourceRoot, "*.*")
                 .Where(delegate(string path)
                 {
@@ -301,8 +301,8 @@ namespace RpgmvpConverterWinForms
             if (roots.Count == 0 && File.Exists(Path.Combine(rootPath, "package.json")))
                 roots.Add(rootPath);
 
-            string outputPrefix = PathAndFormatUtils.AppendDirectorySeparator(Path.GetFullPath(outputDir));
-            string extractedPrefix = PathAndFormatUtils.AppendDirectorySeparator(Path.GetFullPath(Path.Combine(rootPath, "extracted")));
+            string outputPrefix = ExtractionPathUtils.AppendDirectorySeparator(Path.GetFullPath(outputDir));
+            string extractedPrefix = ExtractionPathUtils.AppendDirectorySeparator(Path.GetFullPath(Path.Combine(rootPath, "extracted")));
             HashSet<string> archivePaths = new HashSet<string>(FindNwjsPackageArchives(rootPath), StringComparer.OrdinalIgnoreCase);
             return roots
                 .SelectMany(delegate(string root) { return EnumerateFilesSafe(root, "*.*"); })

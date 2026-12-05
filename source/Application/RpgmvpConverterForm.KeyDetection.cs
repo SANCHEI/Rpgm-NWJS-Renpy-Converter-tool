@@ -26,7 +26,7 @@ namespace RpgmvpConverterWinForms
                 foreach (string file in GameFileLocator.GetFilesToConvert(rootPath))
                 {
                     if (candidates.Count >= 25) break;
-                    if (PathAndFormatUtils.SafeFileLength(file) <= 32) continue;
+                    if (ExtractionPathUtils.SafeFileLength(file) <= 32) continue;
                     candidates.Add(file);
                 }
                 // PNG templates recover all 16 key bytes exactly: prefer them.

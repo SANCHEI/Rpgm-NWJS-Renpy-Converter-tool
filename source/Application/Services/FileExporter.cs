@@ -43,19 +43,19 @@ namespace RpgmvpConverterWinForms
                 throwIfCancelled();
                 try
                 {
-                    string originalRelative = PathAndFormatUtils.MakeRelativePath(relativeRoot, source);
+                    string originalRelative = ExtractionPathUtils.MakeRelativePath(relativeRoot, source);
                     string relative = HiddenMediaExtensions.NormalizeRelativePath(originalRelative, source);
                     string originalOutputRelative = string.IsNullOrWhiteSpace(prefix) ? originalRelative : Path.Combine(prefix, originalRelative);
                     string outputRelative = string.IsNullOrWhiteSpace(prefix) ? relative : Path.Combine(prefix, relative);
                     DeleteStaleRenamedOutput(outputDir, originalOutputRelative, outputRelative);
-                    string destination = PathAndFormatUtils.GetSafeOutputPath(outputDir, outputRelative);
+                    string destination = ExtractionPathUtils.GetSafeOutputPath(outputDir, outputRelative);
                     bool collision = false;
                     if (!overwriteExisting)
-                        destination = PathAndFormatUtils.GetUniqueFilePath(destination, out collision);
+                        destination = ExtractionPathUtils.GetUniqueFilePath(destination, out collision);
                     Directory.CreateDirectory(Path.GetDirectoryName(destination));
                     File.Copy(source, destination, overwriteExisting);
                     extracted++;
-                    bytes += PathAndFormatUtils.SafeFileLength(destination);
+                    bytes += ExtractionPathUtils.SafeFileLength(destination);
                     if (collision) renamed++;
                     if (extractedPaths != null) extractedPaths.Add(destination);
                 }
@@ -116,10 +116,10 @@ namespace RpgmvpConverterWinForms
                     }
                     string outputRelative = HiddenMediaExtensions.NormalizeRelativePath(normalized, entry);
                     DeleteStaleRenamedOutput(outputDir, Path.Combine(prefix, normalized), Path.Combine(prefix, outputRelative));
-                    string destination = PathAndFormatUtils.GetSafeOutputPath(outputDir, Path.Combine(prefix, outputRelative));
+                    string destination = ExtractionPathUtils.GetSafeOutputPath(outputDir, Path.Combine(prefix, outputRelative));
                     bool collision = false;
                     if (!overwriteExisting)
-                        destination = PathAndFormatUtils.GetUniqueFilePath(destination, out collision);
+                        destination = ExtractionPathUtils.GetUniqueFilePath(destination, out collision);
                     Directory.CreateDirectory(Path.GetDirectoryName(destination));
                     // ZipCrypto interception happens before entry.Open(): the
                     // framework ZipArchive reader does not refuse encrypted
@@ -134,7 +134,7 @@ namespace RpgmvpConverterWinForms
                         if (ZipPasswordRecovery.TryRecoverEntry(archivePath, entry.FullName, destination, out recoveredPassword))
                         {
                             extracted++;
-                            bytes += PathAndFormatUtils.SafeFileLength(destination);
+                            bytes += ExtractionPathUtils.SafeFileLength(destination);
                             if (collision) renamed++;
                             if (extractedPaths != null) extractedPaths.Add(destination);
                             log("Archive entry recovered with ZipCrypto password: " + entry.FullName);
@@ -152,7 +152,7 @@ namespace RpgmvpConverterWinForms
                         using (FileStream output = File.Create(destination))
                             ArchiveSafetyPolicy.CopyLimited(input, output, entry.Length);
                         extracted++;
-                        bytes += PathAndFormatUtils.SafeFileLength(destination);
+                        bytes += ExtractionPathUtils.SafeFileLength(destination);
                         if (collision) renamed++;
                         if (extractedPaths != null) extractedPaths.Add(destination);
                     }
@@ -194,7 +194,7 @@ namespace RpgmvpConverterWinForms
             if (string.Equals(originalRelative, normalizedRelative, StringComparison.OrdinalIgnoreCase)) return;
             try
             {
-                string stale = PathAndFormatUtils.GetSafeOutputPath(outputDir, originalRelative);
+                string stale = ExtractionPathUtils.GetSafeOutputPath(outputDir, originalRelative);
                 if (File.Exists(stale)) File.Delete(stale);
             }
             catch { }

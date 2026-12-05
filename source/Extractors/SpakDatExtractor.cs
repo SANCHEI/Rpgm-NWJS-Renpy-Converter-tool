@@ -83,7 +83,7 @@ namespace RpgmvpConverterWinForms
 
             string root = AssetCollectors.InputDirectory(inputPath);
             if (!Directory.Exists(root)) return new List<string>();
-            string extractedPrefix = AppendDirectorySeparator(Path.GetFullPath(Path.Combine(root, "extracted")));
+            string extractedPrefix = ExtractionPathUtils.AppendDirectorySeparator(Path.GetFullPath(Path.Combine(root, "extracted")));
             try
             {
                 return Directory.EnumerateFiles(root, "*.dat", SearchOption.AllDirectories)
@@ -107,7 +107,7 @@ namespace RpgmvpConverterWinForms
 
             string root = AssetCollectors.InputDirectory(inputPath);
             if (!Directory.Exists(root)) return new List<string>();
-            string extractedPrefix = AppendDirectorySeparator(Path.GetFullPath(Path.Combine(root, "extracted")));
+            string extractedPrefix = ExtractionPathUtils.AppendDirectorySeparator(Path.GetFullPath(Path.Combine(root, "extracted")));
             HashSet<string> archivePaths = new HashSet<string>(
                 archives.Select(Path.GetFullPath),
                 StringComparer.OrdinalIgnoreCase);
@@ -299,11 +299,6 @@ namespace RpgmvpConverterWinForms
                     || (character >= 'A' && character <= 'F');
             }).ToArray());
             return value.Length == 16 ? value.ToLowerInvariant() : "entry-" + (index + 1).ToString("0000");
-        }
-
-        private static string AppendDirectorySeparator(string path)
-        {
-            return path.EndsWith(Path.DirectorySeparatorChar.ToString()) ? path : path + Path.DirectorySeparatorChar;
         }
 
         private sealed class Entry
