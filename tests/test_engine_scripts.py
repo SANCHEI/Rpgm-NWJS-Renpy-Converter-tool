@@ -513,6 +513,10 @@ def main():
             log = run_script(script_name, game, output)
             assert "RESULT:1:" in log
             assert_extracted(output, content)
+            if script_name == "extract_godot.py":
+                assert "Godot diagnostics failed" not in log, log
+                report = (output / "GameAssetTool-godot-diagnostics.txt").read_text(encoding="utf-8")
+                assert "- sample.pck | textures=" in report, report
             print("{}=ok".format(label))
 
         godot_no_key_game = temp / "godot-encrypted-no-key" / "game"

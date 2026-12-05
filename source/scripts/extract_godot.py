@@ -390,7 +390,6 @@ def find_archives(game_path, output_path):
             return [os.path.abspath(game_path)]
         return []
     for root, directories, files in os.walk(game_path):
-        root_path = os.path.abspath(root)
         directories[:] = [
             name for name in directories
             if not os.path.abspath(os.path.join(root, name)).startswith(output_path + os.sep)
@@ -469,7 +468,7 @@ def extract_archive(archive, output_path, keys):
     return extracted, byte_count, renamed, diagnostics
 
 
-def write_godot_diagnostics(output_path, archive_diagnostics):
+def write_godot_diagnostics(output_path, archive_diagnostics, display_root):
     path = os.path.join(output_path, "GameAssetTool-godot-diagnostics.txt")
     try:
         textures = sum(item.get("imported_textures", 0) for item in archive_diagnostics)
@@ -498,7 +497,7 @@ def write_godot_diagnostics(output_path, archive_diagnostics):
                 output.write("Archive details:\n")
                 for item in archive_diagnostics[:80]:
                     output.write("- {} | textures={} | previews={} | texture-containers={} | audio-streams={}\n".format(
-                        rel_path(item.get("archive", "")),
+                        os.path.relpath(item["archive"], display_root),
                         item.get("imported_textures", 0),
                         item.get("previews", 0),
                         item.get("texture_containers", 0),
@@ -539,7 +538,7 @@ def main():
             print("WARN:{}: {}".format(os.path.basename(archive), error))
         print("PROGRESS:{}:{}:{}".format(index, len(archives), byte_count))
 
-    write_godot_diagnostics(output_path, archive_diagnostics)
+    write_godot_diagnostics(output_path, archive_diagnostics, display_root)
     skipped = sum(item.get("texture_containers", 0) for item in archive_diagnostics)
     print("RESULT:{}:{}:{}:{}:{}".format(extracted, byte_count, errors, renamed, skipped))
     return 0 if archives else 1

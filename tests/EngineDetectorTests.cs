@@ -127,6 +127,23 @@ namespace RpgmvpConverterWinForms.Tests
         }
 
         [TestMethod]
+        public void DetectEngine_UnpackedPackageNwFolder_ReturnsNwjs()
+        {
+            Directory.CreateDirectory(Path.Combine(_tempRoot, "package.nw"));
+
+            Assert.AreEqual(GameEngine.Nwjs, EngineDetector.DetectEngine(_tempRoot));
+            Assert.AreEqual(GameEngine.Nwjs, EngineDetector.DetectEngineFast(_tempRoot));
+        }
+
+        [TestMethod]
+        public void DetectEngine_UnpackedAppNwFolder_ReturnsNwjs()
+        {
+            Directory.CreateDirectory(Path.Combine(_tempRoot, "app.nw"));
+
+            Assert.AreEqual(GameEngine.Nwjs, EngineDetector.DetectEngine(_tempRoot));
+        }
+
+        [TestMethod]
         public void DetectEngine_PackageJson_ReturnsNwjs()
         {
             File.WriteAllText(Path.Combine(_tempRoot, "package.json"), "{}");
