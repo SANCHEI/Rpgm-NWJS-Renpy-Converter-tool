@@ -30,6 +30,24 @@ namespace RpgmvpConverterWinForms
             if (throwIfCancelled != null) throwIfCancelled();
         }
 
+        /// <summary>True once the caller has asked to stop; for extractors that take a polling callback.</summary>
+        public bool IsCancellationRequested
+        {
+            get
+            {
+                if (throwIfCancelled == null) return false;
+                try
+                {
+                    throwIfCancelled();
+                    return false;
+                }
+                catch (OperationCanceledException)
+                {
+                    return true;
+                }
+            }
+        }
+
         public void ReportProgress(string operation, int processed, int total, long bytes)
         {
             if (progress != null) progress(new ExtractionProgressEvent(operation, processed, total, bytes));

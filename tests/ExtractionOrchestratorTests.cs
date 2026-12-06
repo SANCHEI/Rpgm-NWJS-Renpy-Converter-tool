@@ -315,5 +315,50 @@ namespace RpgmvpConverterWinForms.Tests
                     System.IO.Directory.Delete(tempDir, true);
             }
         }
+
+        [TestMethod]
+        public void Registry_ContainsEveryNativeEngineExtractor()
+        {
+            string[] ids = { "electron-asar", "flash-swf", "spak-dat", "legacy-rpgmaker", "kirikiri-xp3", "data-arc", "gamemaker", "alice-sact", "hsp-dpm" };
+            foreach (string id in ids)
+                Assert.AreEqual(id, AssetExtractorRegistry.Find(id).Id);
+        }
+
+        [TestMethod]
+        public void Registry_FindUnknownId_Throws()
+        {
+            bool threw = false;
+            try
+            {
+                AssetExtractorRegistry.Find("no-such-extractor");
+            }
+            catch (InvalidOperationException)
+            {
+                threw = true;
+            }
+            Assert.IsTrue(threw);
+        }
+
+        [TestMethod]
+        public void NativeExtractors_EmptyFolder_CannotExtractAndReturnEmptyResult()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "GameAssetToolTests", "empty-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                foreach (string id in new[] { "kirikiri-xp3", "data-arc", "gamemaker", "alice-sact", "hsp-dpm" })
+                {
+                    IAssetExtractor extractor = AssetExtractorRegistry.Find(id);
+                    Assert.IsFalse(extractor.CanExtract(root));
+                    CollectorResult result = extractor.Run(new ExtractionRequest(root, Path.Combine(root, "out-" + id)));
+                    Assert.AreEqual(0, result.Extracted);
+                    Assert.AreEqual(0, result.Errors);
+                }
+            }
+            finally
+            {
+                Directory.Delete(root, true);
+            }
+        }
     }
 }

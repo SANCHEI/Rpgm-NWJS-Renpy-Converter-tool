@@ -714,10 +714,12 @@ namespace RpgmvpConverterWinForms
         {
             BeginUi(delegate
             {
+                bool knownTotal = progress.Total > 0;
                 progressBar.Maximum = Math.Max(progress.Total, 1);
-                progressBar.Value = Math.Min(progress.Processed, progressBar.Maximum);
-                statusLabel.Text = progress.Operation + ": " + progress.Processed + " / " + progress.Total;
-                statsLabel.Text = T("Sources: ", "Источники: ") + progress.Processed + " / " + progress.Total + T(" | Size: ", " | Размер: ") + PathAndFormatUtils.FormatBytes(progress.Bytes);
+                progressBar.Value = knownTotal ? Math.Min(progress.Processed, progressBar.Maximum) : 0;
+                string counter = knownTotal ? progress.Processed + " / " + progress.Total : progress.Processed.ToString();
+                statusLabel.Text = progress.Operation + ": " + counter;
+                statsLabel.Text = T("Sources: ", "Источники: ") + counter + T(" | Size: ", " | Размер: ") + PathAndFormatUtils.FormatBytes(progress.Bytes);
             });
         }
 
@@ -818,31 +820,7 @@ namespace RpgmvpConverterWinForms
 
         private OperationResult RunKirikiriNativeExtraction(string inputPath, string outputDir)
         {
-            DateTime start = DateTime.UtcNow;
-            string rootPath = GameFileLocator.InputDirectory(inputPath);
-            Directory.CreateDirectory(outputDir);
-            int archiveCount = KirikiriXp3Extractor.FindArchives(rootPath, outputDir).Count;
-            BeginUi(delegate
-            {
-                progressBar.Maximum = Math.Max(archiveCount, 1);
-                progressBar.Value = 0;
-            });
-            int processed = 0;
-            Xp3ExtractionResult total = KirikiriXp3Extractor.ExtractAll(
-                rootPath,
-                outputDir,
-                delegate(string line)
-                {
-                    SafeLog(line);
-                    BeginUi(delegate
-                    {
-                        processed++;
-                        progressBar.Value = Math.Min(processed, progressBar.Maximum);
-                        statusLabel.Text = "KiriKiri XP3: " + processed;
-                    });
-                },
-                delegate { return localCopyCancellationRequested; });
-            return new OperationResult("KiriKiri XP3", outputDir, total.Extracted, total.Bytes, total.Errors, total.Renamed, 0, DateTime.UtcNow - start);
+            return RunRegisteredExtractor("kirikiri-xp3", "KiriKiri XP3", inputPath, outputDir);
         }
 
         private async Task StartDataArcExtractionAsync()
@@ -852,25 +830,7 @@ namespace RpgmvpConverterWinForms
 
         private OperationResult RunDataArcNativeExtraction(string inputPath, string outputDir)
         {
-            DateTime start = DateTime.UtcNow;
-            string rootPath = GameFileLocator.InputDirectory(inputPath);
-            Directory.CreateDirectory(outputDir);
-            int processed = 0;
-            ArcExtractionResult total = ArcExtractor.ExtractAll(
-                rootPath,
-                outputDir,
-                delegate(string line)
-                {
-                    SafeLog(line);
-                    BeginUi(delegate
-                    {
-                        processed++;
-                        progressBar.Value = Math.Min(processed, progressBar.Maximum);
-                        statusLabel.Text = "Data ARC: " + processed;
-                    });
-                },
-                delegate { return localCopyCancellationRequested; });
-            return new OperationResult("Data ARC", outputDir, total.Extracted, total.Bytes, total.Errors, total.Renamed, total.Skipped, DateTime.UtcNow - start);
+            return RunRegisteredExtractor("data-arc", "Data ARC", inputPath, outputDir);
         }
 
         private async Task StartGameMakerExtractionAsync()
@@ -889,25 +849,7 @@ namespace RpgmvpConverterWinForms
 
         private OperationResult RunGameMakerNativeExtraction(string inputPath, string outputDir)
         {
-            DateTime start = DateTime.UtcNow;
-            string rootPath = GameFileLocator.InputDirectory(inputPath);
-            Directory.CreateDirectory(outputDir);
-            int processed = 0;
-            GameMakerResult total = GameMakerExtractor.ExtractAll(
-                rootPath,
-                outputDir,
-                delegate(string line)
-                {
-                    SafeLog(line);
-                    BeginUi(delegate
-                    {
-                        processed++;
-                        progressBar.Value = Math.Min(processed, progressBar.Maximum);
-                        statusLabel.Text = "GameMaker: " + processed;
-                    });
-                },
-                delegate { return localCopyCancellationRequested; });
-            return new OperationResult("GameMaker", outputDir, total.Extracted, total.Bytes, total.Errors, total.Renamed, total.Skipped, DateTime.UtcNow - start);
+            return RunRegisteredExtractor("gamemaker", "GameMaker", inputPath, outputDir);
         }
 
         private async Task StartAndroidApkExtractionAsync()
@@ -944,22 +886,7 @@ namespace RpgmvpConverterWinForms
 
         private OperationResult RunAliceSactExtraction(string inputPath, string outputDir)
         {
-            DateTime start = DateTime.UtcNow;
-            string rootPath = GameFileLocator.InputDirectory(inputPath);
-            Directory.CreateDirectory(outputDir);
-            AliceSactResult archives = AliceSactExtractor.ExtractAll(
-                rootPath,
-                outputDir,
-                delegate(string line) { SafeLog(line); },
-                delegate { return localCopyCancellationRequested; });
-            List<string> loose = AssetCollectors.GetLooseResourceFiles(rootPath, outputDir);
-            CollectorResult copied = AssetCollectors.CopyFiles(rootPath, loose, outputDir, "loose");
-            SafeLog("AliceSoft SACT: " + archives.Archives + " archive(s), " + archives.Files
-                + " entries listed, " + archives.OpaqueEntries + " opaque CG entries kept inside archives");
-            return new OperationResult("AliceSoft SACT", outputDir,
-                copied.Extracted + archives.Files, copied.Bytes + archives.Bytes,
-                archives.Errors, copied.Renamed + archives.Renamed, copied.Skipped,
-                DateTime.UtcNow - start);
+            return RunRegisteredExtractor("alice-sact", "AliceSoft SACT", inputPath, outputDir);
         }
 
         private OperationResult RunUnrealExtraction(string rootPath, string outputDir, PythonUnrealPakExtractor extractor, string optionalKey)
@@ -1043,21 +970,7 @@ namespace RpgmvpConverterWinForms
 
         private OperationResult RunHspExtraction(string inputPath, string outputDir)
         {
-            DateTime start = DateTime.UtcNow;
-            string rootPath = GameFileLocator.InputDirectory(inputPath);
-            Directory.CreateDirectory(outputDir);
-            DpmManifestResult manifests = HspDpmExtractor.WriteManifests(
-                rootPath,
-                outputDir,
-                delegate(string line) { SafeLog(line); },
-                delegate { return localCopyCancellationRequested; });
-            List<string> loose = AssetCollectors.GetLooseResourceFiles(rootPath, outputDir);
-            CollectorResult copied = AssetCollectors.CopyFiles(rootPath, loose, outputDir, "loose");
-            string summary = "HSP DPM: " + manifests.Archives + " archive(s), " + manifests.Files + " file(s) listed (encrypted, kept inside archives)";
-            SafeLog(summary);
-            return new OperationResult("HSP DPM", outputDir,
-                copied.Extracted, copied.Bytes, manifests.Errors, copied.Renamed, copied.Skipped,
-                DateTime.UtcNow - start);
+            return RunRegisteredExtractor("hsp-dpm", "HSP DPM", inputPath, outputDir);
         }
 
         private async Task StartPygamePyInstallerExtractionAsync()
