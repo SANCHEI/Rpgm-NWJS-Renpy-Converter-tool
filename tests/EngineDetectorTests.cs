@@ -323,7 +323,7 @@ namespace RpgmvpConverterWinForms.Tests
         public void DetectEngine_PygamePyInstallerFolder_ReturnsWolfRpg()
         {
             Directory.CreateDirectory(Path.Combine(_tempRoot, "_internal"));
-            File.WriteAllBytes(Path.Combine(_tempRoot, "game.exe"), new byte[0]);
+            File.WriteAllBytes(Path.Combine(_tempRoot, "Game.exe"), new byte[0]);
             
             var result = EngineDetector.DetectEngine(_tempRoot);
             Assert.AreEqual(GameEngine.WolfRpg, result);
