@@ -237,7 +237,7 @@ See [`docs/ENGINE_SUPPORT.md`](docs/ENGINE_SUPPORT.md) for limits and the next e
 
 ## License
 
-MIT License
+MIT License, see [`LICENSE`](LICENSE).
 
 ## Author
 

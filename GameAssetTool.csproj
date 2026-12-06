@@ -75,6 +75,7 @@
     <Compile Include="source\Application\Scanning\GameRootLocator.cs" />
     <Compile Include="source\Application\Scanning\ScanSummary.cs" />
     <Compile Include="source\Application\Scanning\ScanSummaryBuilder.cs" />
+    <Compile Include="source\Application\Services\BackgroundErrors.cs" />
     <Compile Include="source\Application\Services\FileStats.cs" />
     <Compile Include="source\Application\Services\NwjsCopyStats.cs" />
     <Compile Include="source\Application\Services\PathAndFormatUtils.cs" />

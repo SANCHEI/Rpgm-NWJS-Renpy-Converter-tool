@@ -122,6 +122,7 @@ namespace RpgmvpConverterWinForms
                 SafeLog,
                 UpdateLocalProgress);
             fileExporter = new FileExporter(ThrowIfLocalCopyCancelled, SafeLog);
+            BackgroundErrors.SetSink(SafeLog);
             BuildUi();
 
             ApplicationIcon.Apply(this);

@@ -274,7 +274,7 @@ namespace RpgmvpConverterWinForms
                     }
                 }
             }
-            catch { }
+            catch (Exception ex) { BackgroundErrors.Report("Godot key scan failed", ex); }
         }
 
         private static List<string> DistinctSources(List<string> sources)
@@ -1030,7 +1030,7 @@ namespace RpgmvpConverterWinForms
                     writer.WriteLine("Note: .ctex/.stex are Godot imported texture containers. Recovered PNG/JPG/WebP previews and simple raw payloads are adjacent .png files; compressed GPU formats still need engine-specific decoding.");
                 }
             }
-            catch { }
+            catch (Exception ex) { BackgroundErrors.Report("Godot diagnostics report was not written", ex); }
         }
     }
 }

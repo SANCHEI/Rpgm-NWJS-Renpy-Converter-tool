@@ -331,7 +331,7 @@ namespace RpgmvpConverterWinForms
                         + "Built-in PNG preview conversion currently supports TLG5 only.",
                         new UTF8Encoding(false));
                 }
-                catch { }
+                catch (Exception ex) { BackgroundErrors.Report("TLG6 preview note was not written", ex); }
                 if (log != null)
                     log("WARN:" + Path.GetFileName(destination) + ": TLG6 preview conversion is not supported yet; original TLG was kept.");
                 return result;
