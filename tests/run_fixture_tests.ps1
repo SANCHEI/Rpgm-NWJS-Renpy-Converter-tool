@@ -42,6 +42,7 @@ $sources = @(
     "$root\source\Extractors\CompressionHelper.cs",
     "$root\source\Extractors\PngEncoder.cs",
     "$root\source\Extractors\ExtractionPathUtils.cs",
+    "$root\source\Application\Services\BackgroundErrors.cs",
     "$root\source\Extractors\RpgmCrypt.cs",
     "$root\source\Extractors\GodotExtractor.cs",
     "$root\source\Extractors\AliceSactExtractor.cs"
