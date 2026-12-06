@@ -7,54 +7,64 @@ namespace RpgmvpConverterWinForms.Tests
     [TestClass]
     public class ExtractionOrchestratorTests
     {
+        // Expected values are written with backslashes for readability and converted to the
+        // platform separator, so the tests also run where the separator is '/'.
+        private static string Sep(string path)
+        {
+            return path.Replace('\\', Path.DirectorySeparatorChar);
+        }
+
+        private static readonly string OutputRoot = Path.Combine(Path.GetTempPath(), "GameAssetToolTests", "Output");
+        private static readonly string GameRoot = Path.Combine(Path.GetTempPath(), "GameAssetToolTests", "MyGame");
+
         [TestMethod]
         public void MakeRelativePath_SameRoot_ReturnsRelativePath()
         {
-            string result = ExtractionPathUtils.MakeRelativePath(@"C:\Games\MyGame", @"C:\Games\MyGame\data\image.png");
-            Assert.AreEqual("data\\image.png", result);
+            string result = ExtractionPathUtils.MakeRelativePath(GameRoot, Path.Combine(GameRoot, "data", "image.png"));
+            Assert.AreEqual(Sep(@"data\image.png"), result);
         }
 
         [TestMethod]
         public void AppendDirectorySeparator_NoTrailingSlash_AddsSlash()
         {
-            string result = ExtractionPathUtils.AppendDirectorySeparator(@"C:\Games\MyGame");
-            Assert.AreEqual(@"C:\Games\MyGame\", result);
+            string result = ExtractionPathUtils.AppendDirectorySeparator(GameRoot);
+            Assert.AreEqual(GameRoot + Path.DirectorySeparatorChar, result);
         }
 
         [TestMethod]
         public void AppendDirectorySeparator_AlreadyHasTrailingSlash_DoesNotDouble()
         {
-            string result = ExtractionPathUtils.AppendDirectorySeparator(@"C:\Games\MyGame\");
-            Assert.AreEqual(@"C:\Games\MyGame\", result);
+            string result = ExtractionPathUtils.AppendDirectorySeparator(GameRoot + Path.DirectorySeparatorChar);
+            Assert.AreEqual(GameRoot + Path.DirectorySeparatorChar, result);
         }
 
         [TestMethod]
         public void SanitizeRelativePath_NormalPath_ReturnsSame()
         {
-            string result = ExtractionPathUtils.SanitizeRelativePath(@"data\image.png");
-            Assert.AreEqual("data\\image.png", result);
+            string result = ExtractionPathUtils.SanitizeRelativePath(Sep(@"data\image.png"));
+            Assert.AreEqual(Sep(@"data\image.png"), result);
         }
 
         [TestMethod]
         public void SanitizeRelativePath_DotSegments_ReturnsCleaned()
         {
-            string result = ExtractionPathUtils.SanitizeRelativePath(@"data\..\..\image.png");
+            string result = ExtractionPathUtils.SanitizeRelativePath(Sep(@"data\..\..\image.png"));
             // ".." segments are replaced with "archive"
-            Assert.AreEqual("data\\archive\\archive\\image.png", result);
+            Assert.AreEqual(Sep(@"data\archive\archive\image.png"), result);
         }
 
         [TestMethod]
         public void SanitizeRelativePath_EmptySegments_ReturnsArchive()
         {
-            string result = ExtractionPathUtils.SanitizeRelativePath(@"..\..\..");
-            Assert.AreEqual("archive\\archive\\archive", result);
+            string result = ExtractionPathUtils.SanitizeRelativePath(Sep(@"..\..\.."));
+            Assert.AreEqual(Sep(@"archive\archive\archive"), result);
         }
 
         [TestMethod]
         public void GetSafeOutputPath_NormalPath_ReturnsFullPath()
         {
-            string result = ExtractionPathUtils.GetSafeOutputPath(@"C:\Output", @"data\image.png");
-            Assert.AreEqual(@"C:\Output\data\image.png", result);
+            string result = ExtractionPathUtils.GetSafeOutputPath(OutputRoot, Sep(@"data\image.png"));
+            Assert.AreEqual(Path.Combine(OutputRoot, "data", "image.png"), result);
         }
 
         [TestMethod]
@@ -62,16 +72,16 @@ namespace RpgmvpConverterWinForms.Tests
         {
             // SanitizeRelativePath converts ".." segments to "archive", so path
             // traversal is neutralized and the result stays within output dir.
-            string result = ExtractionPathUtils.GetSafeOutputPath(@"C:\Output", @"..\..\escape.png");
-            Assert.AreEqual(@"C:\Output\archive\archive\escape.png", result);
+            string result = ExtractionPathUtils.GetSafeOutputPath(OutputRoot, Sep(@"..\..\escape.png"));
+            Assert.AreEqual(Path.Combine(OutputRoot, "archive", "archive", "escape.png"), result);
         }
 
         [TestMethod]
         public void GetUniqueFilePath_NotExisting_ReturnsSame()
         {
             bool renamed;
-            string result = ExtractionPathUtils.GetUniqueFilePath(@"C:\Output\new.png", out renamed);
-            Assert.AreEqual(@"C:\Output\new.png", result);
+            string result = ExtractionPathUtils.GetUniqueFilePath(Path.Combine(OutputRoot, "new.png"), out renamed);
+            Assert.AreEqual(Path.Combine(OutputRoot, "new.png"), result);
             Assert.IsFalse(renamed);
         }
 
@@ -79,8 +89,8 @@ namespace RpgmvpConverterWinForms.Tests
         public void GetUniqueDirectoryPath_NotExisting_ReturnsSame()
         {
             bool renamed;
-            string result = ExtractionPathUtils.GetUniqueDirectoryPath(@"C:\Output\newdir", out renamed);
-            Assert.AreEqual(@"C:\Output\newdir", result);
+            string result = ExtractionPathUtils.GetUniqueDirectoryPath(Path.Combine(OutputRoot, "newdir"), out renamed);
+            Assert.AreEqual(Path.Combine(OutputRoot, "newdir"), result);
             Assert.IsFalse(renamed);
         }
 
@@ -303,6 +313,51 @@ namespace RpgmvpConverterWinForms.Tests
             {
                 if (System.IO.Directory.Exists(tempDir))
                     System.IO.Directory.Delete(tempDir, true);
+            }
+        }
+
+        [TestMethod]
+        public void Registry_ContainsEveryNativeEngineExtractor()
+        {
+            string[] ids = { "electron-asar", "flash-swf", "spak-dat", "legacy-rpgmaker", "kirikiri-xp3", "data-arc", "gamemaker", "alice-sact", "hsp-dpm" };
+            foreach (string id in ids)
+                Assert.AreEqual(id, AssetExtractorRegistry.Find(id).Id);
+        }
+
+        [TestMethod]
+        public void Registry_FindUnknownId_Throws()
+        {
+            bool threw = false;
+            try
+            {
+                AssetExtractorRegistry.Find("no-such-extractor");
+            }
+            catch (InvalidOperationException)
+            {
+                threw = true;
+            }
+            Assert.IsTrue(threw);
+        }
+
+        [TestMethod]
+        public void NativeExtractors_EmptyFolder_CannotExtractAndReturnEmptyResult()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "GameAssetToolTests", "empty-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                foreach (string id in new[] { "kirikiri-xp3", "data-arc", "gamemaker", "alice-sact", "hsp-dpm" })
+                {
+                    IAssetExtractor extractor = AssetExtractorRegistry.Find(id);
+                    Assert.IsFalse(extractor.CanExtract(root));
+                    CollectorResult result = extractor.Run(new ExtractionRequest(root, Path.Combine(root, "out-" + id)));
+                    Assert.AreEqual(0, result.Extracted);
+                    Assert.AreEqual(0, result.Errors);
+                }
+            }
+            finally
+            {
+                Directory.Delete(root, true);
             }
         }
     }

@@ -36,7 +36,12 @@ namespace RpgmvpConverterWinForms
             new ElectronAsarExtractor(),
             new FlashSwfExtractor(),
             new SpakDatExtractor(),
-            new LegacyRpgMakerExtractorAdapter()
+            new LegacyRpgMakerExtractorAdapter(),
+            new KirikiriXp3ExtractorAdapter(),
+            new DataArcExtractorAdapter(),
+            new GameMakerExtractorAdapter(),
+            new AliceSactExtractorAdapter(),
+            new HspDpmExtractorAdapter()
         };
 
         public static IEnumerable<IAssetExtractor> All
