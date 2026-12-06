@@ -267,8 +267,31 @@ namespace RpgmvpConverterWinForms
             }
         }
 
+        private enum RpgmKeyCheck { Valid, Invalid, Unverifiable }
+
         private bool ValidateRpgmKey(string rootPath, byte[] keyBytes)
         {
+            string failure = null;
+            RpgmKeyCheck check = CheckRpgmKey(rootPath, keyBytes, out failure);
+            if (check == RpgmKeyCheck.Valid) return true;
+            if (check == RpgmKeyCheck.Invalid) return false;
+
+            WriteLog("RPGM key could not be verified: " + failure);
+            DialogResult answer = MessageBox.Show(
+                this,
+                T("The key could not be verified against any encrypted file:\n" + failure + "\n\nContinue anyway? A wrong key produces unusable images.",
+                  "Не удалось проверить ключ ни на одном зашифрованном файле:\n" + failure + "\n\nПродолжить? Неверный ключ даст неработающие картинки."),
+                T("RPGM key check", "Проверка ключа RPGM"),
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning);
+            return answer == DialogResult.Yes;
+        }
+
+        private RpgmKeyCheck CheckRpgmKey(string rootPath, byte[] keyBytes, out string failure)
+        {
+            failure = null;
+            int unreadable = 0;
+            string firstUnreadable = null;
             try
             {
                 foreach (string file in GameFileLocator.GetFilesToConvert(rootPath))
@@ -278,20 +301,27 @@ namespace RpgmvpConverterWinForms
                     try { bytes = File.ReadAllBytes(file); }
                     catch (Exception ex)
                     {
-                        WriteLog("RPGM key check skipped " + Path.GetFileName(file) + ": " + ex.Message);
+                        unreadable++;
+                        if (firstUnreadable == null) firstUnreadable = Path.GetFileName(file) + ": " + ex.Message;
                         continue;
                     }
                     if (!RpgmCrypt.HasEncryptedHeader(bytes)) continue;
-                    if (RpgmCrypt.ValidateKey(bytes, keyBytes)) return true;
+                    if (RpgmCrypt.ValidateKey(bytes, keyBytes)) return RpgmKeyCheck.Valid;
                     WriteLog("RPGM key does not fit " + Path.GetFileName(file) + ": files would decrypt to garbage. Check the key or the file origins (PNG and JPG assets share one key).");
-                    return false;
+                    return RpgmKeyCheck.Invalid;
                 }
             }
             catch (Exception ex)
             {
-                WriteLog("RPGM key could not be verified, continuing without the check: " + ex.Message);
+                failure = ex.Message;
+                return RpgmKeyCheck.Unverifiable;
             }
-            return true;
+            if (unreadable > 0)
+            {
+                failure = unreadable + " file(s) could not be read (first: " + firstUnreadable + ")";
+                return RpgmKeyCheck.Unverifiable;
+            }
+            return RpgmKeyCheck.Valid;
         }
 
         private async Task StartRenpyExtractionAsync()

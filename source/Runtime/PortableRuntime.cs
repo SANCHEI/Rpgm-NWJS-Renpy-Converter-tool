@@ -283,7 +283,7 @@ namespace RpgmvpConverterWinForms
         private static void WriteAppliedPacks(string cacheRoot, List<string> packs)
         {
             try { File.WriteAllLines(Path.Combine(cacheRoot, "packs-applied.txt"), packs.ToArray(), Encoding.ASCII); }
-            catch { }
+            catch (Exception ex) { BackgroundErrors.Report("Runtime pack list was not saved", ex); }
         }
 
         private static string GetVersionedCacheDirectory()
@@ -310,7 +310,7 @@ namespace RpgmvpConverterWinForms
         private static void WriteCacheMarker(string cacheRoot)
         {
             try { File.WriteAllText(Path.Combine(cacheRoot, "GameAssetTool-runtime.txt"), RuntimeVersion, Encoding.ASCII); }
-            catch { }
+            catch (Exception ex) { BackgroundErrors.Report("Runtime cache marker was not saved", ex); }
         }
 
         private static string DownloadPackZip(string pack, string what)
@@ -353,8 +353,9 @@ namespace RpgmvpConverterWinForms
                         expected = text.Split(new char[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)[0].Trim();
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                BackgroundErrors.Report("Runtime SHA-256 file could not be fetched, download is not verified", ex);
                 return;
             }
             if (string.IsNullOrWhiteSpace(expected)) return;

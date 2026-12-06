@@ -523,7 +523,7 @@ namespace RpgmvpConverterWinForms
                     }
                 }
             }
-            catch { }
+            catch (Exception ex) { BackgroundErrors.Report("GameMaker marker scan failed", ex); }
             return false;
         }
 

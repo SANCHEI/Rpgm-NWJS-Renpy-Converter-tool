@@ -186,7 +186,7 @@ namespace RpgmvpConverterWinForms
                 lines.AddRange(diagnostics);
                 File.WriteAllLines(path, lines.ToArray(), new UTF8Encoding(false));
             }
-            catch { }
+            catch (Exception ex) { BackgroundErrors.Report("ZIP diagnostics file was not written", ex); }
         }
 
         internal static void DeleteStaleRenamedOutput(string outputDir, string originalRelative, string normalizedRelative)
@@ -197,7 +197,7 @@ namespace RpgmvpConverterWinForms
                 string stale = ExtractionPathUtils.GetSafeOutputPath(outputDir, originalRelative);
                 if (File.Exists(stale)) File.Delete(stale);
             }
-            catch { }
+            catch (Exception ex) { BackgroundErrors.Report("Stale output file was not removed", ex); }
         }
     }
 }
