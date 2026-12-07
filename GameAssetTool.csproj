@@ -60,6 +60,10 @@
     <Compile Include="source\Application\Controllers\PreflightBuilder.cs" />
     <Compile Include="source\Application\RpgmvpConverterForm.cs" />
     <Compile Include="source\Application\RpgmvpConverterForm.Ui.cs" />
+    <Compile Include="source\Application\RpgmvpConverterForm.Ui.State.cs" />
+    <Compile Include="source\Application\RpgmvpConverterForm.Ui.Scan.cs" />
+    <Compile Include="source\Application\RpgmvpConverterForm.Ui.Menus.cs" />
+    <Compile Include="source\Application\RpgmvpConverterForm.Ui.Localization.cs" />
     <Compile Include="source\Application\RpgmvpConverterForm.Extraction.cs" />
     <Compile Include="source\Application\RpgmvpConverterForm.Detection.cs" />
     <Compile Include="source\Application\RpgmvpConverterForm.Gallery.cs" />
