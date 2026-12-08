@@ -90,3 +90,9 @@ jobs:
         run: |
           python tests/test_engine_scripts.py
           if ($LASTEXITCODE -ne 0) { throw "Python engine-script tests failed." }
+
+      - name: Run release tooling tests
+        shell: pwsh
+        run: |
+          python tests/test_release_tools.py
+          if ($LASTEXITCODE -ne 0) { throw "Release tooling tests failed." }
