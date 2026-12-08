@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+- Refactor: the main form is split into partial files (`Ui.*`, Extraction, Gallery); the results gallery is split into layout/indexer/thumbnail/preview/manifest classes.
+- Refactor: engines now plug in through `IAssetExtractor` / `AssetExtractorRegistry` (KiriKiri, DataArc, GameMaker, Alice SACT, HSP DPM, TyranoScript, Android APK, Godot); `ExtractionRequest` supports named options.
+- Python scripts share helpers through `gat_common.py`; duplicated C# utilities were consolidated.
+- Fixes: Godot relative paths, unpacked `package.nw`/`app.nw` detection, RPG Maker key validation reports an unverified state, best-effort failures are logged (`BackgroundErrors`) instead of swallowed.
+- Portable C# test suite (156 tests) with `tests/run_cs_tests.sh`; added MIT `LICENSE`; removed scratch files, dead code and outdated itch checklists.
+
 ## 2.5.9 - 2026-12-04
 - New Unreal IoStore engine path: `.utoc`/`.ucas` containers now extract per-package payloads (`.uasset`/`.ubulk`/`.uptnl`/`.upack`) with a `manifest.tsv` per container, honoring the directory index names, all compression method names (Store, Zlib, Gzip, Oodle, Zstd, LZ4, Brotli) and AES-256-ECB with a supplied or discovered key. TOC v10 (AES-CTR), partitioned containers and non-package chunks are reported and skipped.
 - GPU texture decoder now also handles BC6H float textures (DDS DX10, KTX1/KTX2, PVR3): tone-mapped 8-bit PNG preview plus the raw block data kept as a `.bc6h.bin` companion.

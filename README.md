@@ -4,7 +4,7 @@
 
 Windows tool for converting and extracting assets from **RPG Maker MV/MZ**, **RPG Maker XP/VX/VX Ace**, **Ren'Py**, **NWJS**, **Electron**, **Unity**, **Godot**, **KiriKiri**, **WOLF RPG**, **TyranoScript**, **Java**, **HTML** and **QSP** games. Experimental Unreal `.pak`, Flash `.swf`, RAGS `.rag`, GameMaker `data.win` and SPAK `.dat` recovery is included.
 
-![Version](https://img.shields.io/badge/version-2.5.7-blue)
+![Version](https://img.shields.io/badge/version-2.5.9-blue)
 ![.NET](https://img.shields.io/badge/.NET_Framework-4.7.2-blue)
 ![Runtime](https://img.shields.io/badge/runtime-built--in-green)
 
@@ -125,13 +125,13 @@ Godot extraction supports PCK format versions `1`, `2`, `3` and compatible `4` a
 
 ## KiriKiri
 
-KiriKiri extraction supports standard unencrypted `.xp3` archives, compressed indexes and compressed file segments. Extracted TLG5 images receive adjacent PNG previews for gallery viewing. TLG6 previews and protected game-specific XP3 variants are reported as unsupported.
+KiriKiri extraction supports standard unencrypted `.xp3` archives, compressed indexes and compressed file segments. Extracted TLG5 images receive adjacent PNG previews for gallery viewing. TLG6 images also receive PNG previews. Protected game-specific XP3 variants are reported as unsupported.
 
 ## Unreal Experimental
 
 Unreal extraction uses [`pyuepak==0.2.7`](https://github.com/stas96111/pyUEpak) inside the built-in runtime. It supports ordinary, Zlib, Gzip, LZ4 and Zstd-compressed `.pak` archives. Paste one or more AES keys into the shared key field, or leave it empty to search `keys.txt` and textual HEX/Base64 candidates inside game executables.
 
-The application does not download or redistribute an official Oodle DLL. For Oodle-compressed archives it first searches for `oo2core*_win64.dll` inside the selected game and installed Unreal Engine folders, then falls back to the embedded MIT-licensed [`oozextract==0.5.4`](https://github.com/lvlvllvlvllvlvl/oozextract) decoder. Entries that neither decoder can process are listed in `Unreal-skipped-files.txt`. IoStore `.utoc/.ucas` containers are reported as unsupported.
+The application does not download or redistribute an official Oodle DLL. For Oodle-compressed archives it first searches for `oo2core*_win64.dll` inside the selected game and installed Unreal Engine folders, then falls back to the embedded MIT-licensed [`oozextract==0.5.4`](https://github.com/lvlvllvlvllvlvl/oozextract) decoder. Entries that neither decoder can process are listed in `Unreal-skipped-files.txt`. IoStore `.utoc/.ucas` containers are extracted per package with a `manifest.tsv` (TOC v10/AES-CTR and partitioned containers are reported and skipped).
 
 ## WOLF RPG
 
@@ -217,23 +217,47 @@ powershell -ExecutionPolicy Bypass -File .\build_release.ps1
 Release output:
 
 ```text
-release/GameAssetTool-v2.5.0.exe
+release/GameAssetTool-v2.5.9.exe
 ```
 
 The release contains one supported executable. Users do not need any neighboring files.
 
 ## Project Layout
 
-- `source/Application/`: WinForms UI, engine detection and extraction orchestration.
-- `source/Extractors/`: engine extractors and shared archive safety helpers.
+- `source/Application/`: WinForms UI (the main form is split into partial files: `RpgmvpConverterForm.*.cs`, `Ui.*.cs`), engine detection, controllers, services and gallery controls (`Controls/`).
+- `source/Extractors/`: engine extractors behind the `IAssetExtractor` interface, plus shared archive-safety helpers.
 - `source/Runtime/`: embedded runtime lifecycle helpers.
-- `source/scripts/`: Python sources and the portable-runtime build script.
+- `source/scripts/`: Python sources (shared helpers live in `gat_common.py`) and the portable-runtime build script.
 - `source/tools/`: source code for embedded native helpers.
+- `tests/`: portable C# unit tests, Python engine-script tests and fixture tests.
 - `third_party/`: pinned helper binaries and their license notices.
 - `tools/`: experimental utilities excluded from the release.
 - `payload/`: generated embedded Python runtime archive, excluded from Git.
 
 See [`docs/ENGINE_SUPPORT.md`](docs/ENGINE_SUPPORT.md) for limits and the next engine priorities.
+
+## Adding An Engine
+
+Extraction engines are plugged in through `IAssetExtractor` (`source/Extractors/IAssetExtractor.cs`):
+
+1. Implement `IAssetExtractor` (or derive from `AssetExtractorBase`): a stable `Id`, `CanExtract(inputPath)` and `Run(ExtractionRequest)`. The request carries the input path, output folder, cancellation, progress and log callbacks and optional named options (`request.GetOption("key", "")`).
+2. Register the adapter in `AssetExtractorRegistry`; it is then resolved with `AssetExtractorRegistry.Find(id)` and run from the form through `RunRegisteredExtractor(...)`.
+3. Add the new `.cs` file to `GameAssetTool.csproj` (the project lists sources explicitly) and a test to `tests/ExtractionOrchestratorTests.cs`.
+
+Registered today: RPG Maker legacy, KiriKiri XP3, DataArc, GameMaker, Alice SACT, HSP DPM, TyranoScript, Android APK and Godot. Unity, Ren'Py, NWJS/Electron, WOLF, Java, Unreal and the Python-based engines are still driven directly by the main form.
+
+## Tests
+
+```bash
+bash tests/run_cs_tests.sh                       # portable C# suite (Roslyn + Mono reference assemblies; works on Linux)
+python -m unittest discover -s tests -p "test_*.py"   # Python engine-script tests
+```
+
+On Windows use `tests/run_cs_tests.ps1` and `tests/run_fixture_tests.ps1`. GitHub Actions runs the same checks on every pull request and push to master.
+
+## Linux
+
+`GameAssetTool.exe` is a Windows Forms .NET Framework application and is not supported natively on Linux. The extraction code is exercised on Linux only through the test suite above; running the GUI under Wine/Mono is untested.
 
 ## License
 
