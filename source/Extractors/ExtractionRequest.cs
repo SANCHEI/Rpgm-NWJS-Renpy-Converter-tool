@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace RpgmvpConverterWinForms
 {
@@ -11,15 +12,26 @@ namespace RpgmvpConverterWinForms
         private readonly Action throwIfCancelled;
         private readonly Action<ExtractionProgressEvent> progress;
         private readonly Action<string> log;
+        private readonly IDictionary<string, string> options;
 
         public ExtractionRequest(string inputPath, string outputDir, Action throwIfCancelled = null,
-            Action<ExtractionProgressEvent> progress = null, Action<string> log = null)
+            Action<ExtractionProgressEvent> progress = null, Action<string> log = null,
+            IDictionary<string, string> options = null)
         {
+            this.options = options;
             InputPath = inputPath;
             OutputDir = outputDir;
             this.throwIfCancelled = throwIfCancelled;
             this.progress = progress;
             this.log = log;
+        }
+
+        /// <summary>An engine-specific setting (for example "key"), or the fallback when it was not supplied.</summary>
+        public string GetOption(string name, string fallback)
+        {
+            string value;
+            if (options != null && options.TryGetValue(name, out value) && value != null) return value;
+            return fallback;
         }
 
         public string InputPath { get; private set; }

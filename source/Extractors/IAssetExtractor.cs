@@ -41,7 +41,10 @@ namespace RpgmvpConverterWinForms
             new DataArcExtractorAdapter(),
             new GameMakerExtractorAdapter(),
             new AliceSactExtractorAdapter(),
-            new HspDpmExtractorAdapter()
+            new HspDpmExtractorAdapter(),
+            new TyranoExtractorAdapter(),
+            new AndroidApkExtractorAdapter(),
+            new GodotExtractorAdapter()
         };
 
         public static IEnumerable<IAssetExtractor> All
