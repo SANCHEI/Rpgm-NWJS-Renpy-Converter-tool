@@ -163,4 +163,78 @@ namespace RpgmvpConverterWinForms
             return new CollectorResult(copied.Extracted, copied.Bytes, copied.Renamed, copied.Skipped, manifests.Errors);
         }
     }
+
+    internal sealed class TyranoExtractorAdapter : AssetExtractorBase
+    {
+        public override string Id { get { return "tyrano"; } }
+        public override string DisplayName { get { return "TyranoScript"; } }
+
+        public override bool CanExtract(string inputPath)
+        {
+            string root = NativeExtractorHelpers.Root(inputPath);
+            return Directory.Exists(root) && GameFileLocator.GetTyranoFiles(root, NativeExtractorHelpers.DefaultOutput(root)).Count > 0;
+        }
+
+        public override CollectorResult Run(ExtractionRequest request)
+        {
+            string rootPath = NativeExtractorHelpers.Root(request.InputPath);
+            Directory.CreateDirectory(request.OutputDir);
+            List<string> files = GameFileLocator.GetTyranoFiles(rootPath, request.OutputDir);
+            FileExporter exporter = new FileExporter(request.ThrowIfCancellationRequested, request.Log);
+            NwjsCopyStats stats = exporter.CopyLooseFiles(rootPath, files, request.OutputDir, "");
+            return new CollectorResult(stats.Extracted, stats.Bytes, stats.Renamed, stats.Skipped, 0);
+        }
+    }
+
+    internal sealed class AndroidApkExtractorAdapter : AssetExtractorBase
+    {
+        public override string Id { get { return "android-apk"; } }
+        public override string DisplayName { get { return "Android APK"; } }
+
+        public override bool CanExtract(string inputPath)
+        {
+            return AssetCollectors.FindInputFiles(inputPath, ".apk").Count > 0;
+        }
+
+        public override CollectorResult Run(ExtractionRequest request)
+        {
+            AndroidApkExtractorService service = new AndroidApkExtractorService(
+                delegate { return request.IsCancellationRequested; },
+                request.Log,
+                delegate(int processed, int total, long bytes) { request.ReportProgress(DisplayName, processed, total, bytes); });
+            ApkExtractionResult result = service.Extract(request.InputPath, request.OutputDir);
+            return new CollectorResult(result.Extracted, result.Bytes, result.Renamed, result.Skipped, result.Errors);
+        }
+    }
+
+    /// <summary>Godot PCK extraction without the Python runtime. The optional "key" option is the encryption key.</summary>
+    internal sealed class GodotExtractorAdapter : AssetExtractorBase
+    {
+        public override string Id { get { return "godot"; } }
+        public override string DisplayName { get { return "Godot"; } }
+
+        public override bool CanExtract(string inputPath)
+        {
+            string root = NativeExtractorHelpers.Root(inputPath);
+            string gamePath = File.Exists(inputPath) ? inputPath : root;
+            List<string> archives = GodotExtractor.FindArchives(gamePath, NativeExtractorHelpers.DefaultOutput(root));
+            if (archives.Count == 0) return false;
+            foreach (string archive in archives)
+                if (!GodotExtractor.HasNativeSupport(archive)) return false;
+            return true;
+        }
+
+        public override CollectorResult Run(ExtractionRequest request)
+        {
+            string rootPath = NativeExtractorHelpers.Root(request.InputPath);
+            string gamePath = File.Exists(request.InputPath) ? request.InputPath : rootPath;
+            GodotExtractionResult total = GodotExtractor.ExtractAll(
+                gamePath,
+                request.OutputDir,
+                request.GetOption("key", ""),
+                request.Log,
+                delegate { return request.IsCancellationRequested; });
+            return new CollectorResult(total.Extracted, total.Bytes, total.Renamed, total.Skipped, total.Errors);
+        }
+    }
 }

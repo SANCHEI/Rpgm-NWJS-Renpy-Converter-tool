@@ -1060,8 +1060,13 @@ namespace RpgmvpConverterWinForms
 
         private OperationResult RunRegisteredExtractor(string extractorId, string engineName, string inputPath, string outputDir)
         {
+            return RunRegisteredExtractor(extractorId, engineName, inputPath, outputDir, null);
+        }
+
+        private OperationResult RunRegisteredExtractor(string extractorId, string engineName, string inputPath, string outputDir, IDictionary<string, string> options)
+        {
             DateTime start = DateTime.UtcNow;
-            ExtractionRequest request = new ExtractionRequest(inputPath, outputDir, ThrowIfLocalCopyCancelled, OnExtractionProgress, SafeLog);
+            ExtractionRequest request = new ExtractionRequest(inputPath, outputDir, ThrowIfLocalCopyCancelled, OnExtractionProgress, SafeLog, options);
             CollectorResult result = AssetExtractorRegistry.Find(extractorId).Run(request);
             return new OperationResult(engineName, outputDir, result.Extracted, result.Bytes, result.Errors, result.Renamed, result.Skipped, DateTime.UtcNow - start);
         }
@@ -1120,12 +1125,7 @@ namespace RpgmvpConverterWinForms
 
         private OperationResult RunTyranoExtraction(string rootPath, string outputDir)
         {
-            rootPath = GameFileLocator.InputDirectory(rootPath);
-            DateTime start = DateTime.UtcNow;
-            Directory.CreateDirectory(outputDir);
-            List<string> files = GameFileLocator.GetTyranoFiles(rootPath, outputDir);
-            NwjsCopyStats stats = fileExporter.CopyLooseFiles(rootPath, files, outputDir, "");
-            return new OperationResult("TyranoScript", outputDir, stats.Extracted, stats.Bytes, 0, stats.Renamed, stats.Skipped, DateTime.UtcNow - start);
+            return RunRegisteredExtractor("tyrano", "TyranoScript", rootPath, outputDir);
         }
 
         private OperationResult RunJavaExtraction(string rootPath, string outputDir)
@@ -1203,23 +1203,7 @@ namespace RpgmvpConverterWinForms
 
         private OperationResult RunAndroidApkExtraction(string inputPath, string outputDir)
         {
-            AndroidApkExtractorService service = new AndroidApkExtractorService(
-                IsLocalCopyCancelled,
-                SafeLog,
-                delegate(int processed, int total, long bytes)
-                {
-                    UpdateLocalProgress("Android APK", processed, total, bytes);
-                });
-            ApkExtractionResult result = service.Extract(inputPath, outputDir);
-            return new OperationResult(
-                "Android APK recovery",
-                outputDir,
-                result.Extracted,
-                result.Bytes,
-                result.Errors,
-                result.Renamed,
-                result.Skipped,
-                result.Duration);
+            return RunRegisteredExtractor("android-apk", "Android APK recovery", inputPath, outputDir);
         }
 
         private OperationResult RunLooseAndSignatureRecovery(string engineName, string inputPath, string outputDir, List<string> files)
@@ -1366,16 +1350,9 @@ namespace RpgmvpConverterWinForms
 
         private OperationResult RunGodotNativeExtraction(string inputPath, string outputDir, string optionalKey)
         {
-            DateTime start = DateTime.UtcNow;
-            string rootPath = GameFileLocator.InputDirectory(inputPath);
-            string gamePath = File.Exists(inputPath) ? inputPath : rootPath;
-            GodotExtractionResult total = GodotExtractor.ExtractAll(
-                gamePath,
-                outputDir,
-                optionalKey,
-                delegate(string line) { SafeLog(line); },
-                delegate { return localCopyCancellationRequested; });
-            return new OperationResult("Godot", outputDir, total.Extracted, total.Bytes, total.Errors, total.Renamed, total.Skipped, DateTime.UtcNow - start);
+            Dictionary<string, string> options = new Dictionary<string, string>();
+            options["key"] = optionalKey;
+            return RunRegisteredExtractor("godot", "Godot", inputPath, outputDir, options);
         }
 
         private async Task StartPortableScriptExtractionAsync(string engineName, string outputFolder, string scriptFile, string resourceName, string[] packs)
