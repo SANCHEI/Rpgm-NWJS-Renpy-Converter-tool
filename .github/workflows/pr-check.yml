@@ -96,3 +96,9 @@ jobs:
         run: |
           python tests/test_release_tools.py
           if ($LASTEXITCODE -ne 0) { throw "Release tooling tests failed." }
+
+      - name: Check project file list
+        shell: pwsh
+        run: |
+          python tests/test_project_files.py
+          if ($LASTEXITCODE -ne 0) { throw "GameAssetTool.csproj is out of sync with source files." }
