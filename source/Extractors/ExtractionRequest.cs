@@ -34,6 +34,9 @@ namespace RpgmvpConverterWinForms
             return fallback;
         }
 
+        /// <summary>Runner for external processes; set by the caller so that "Stop" can kill them. Extractors fall back to their own runner.</summary>
+        public ExternalProcessRunner ProcessRunner { get; set; }
+
         public string InputPath { get; private set; }
         public string OutputDir { get; private set; }
 

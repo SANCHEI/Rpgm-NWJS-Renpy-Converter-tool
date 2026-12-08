@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
+using System.Linq;
+using System.Text;
 
 namespace RpgmvpConverterWinForms
 {
@@ -347,6 +350,92 @@ namespace RpgmvpConverterWinForms
                 }
             }
 
+            return new CollectorResult(extracted, bytes, renamed, skipped, errors);
+        }
+    }
+
+    /// <summary>
+    /// WOLF RPG: copies loose Data files and unpacks encrypted archives with the embedded UberWolfCli.
+    /// The optional "wolf-cli" option overrides the CLI path (tests, custom builds).
+    /// </summary>
+    internal sealed class WolfExtractorAdapter : AssetExtractorBase
+    {
+        public override string Id { get { return "wolf"; } }
+        public override string DisplayName { get { return "WOLF RPG"; } }
+
+        public override bool CanExtract(string inputPath)
+        {
+            string root = NativeExtractorHelpers.Root(inputPath);
+            if (!Directory.Exists(root)) return false;
+            return GameFileLocator.FindWolfArchiveFiles(root).Count > 0
+                || GameFileLocator.GetWolfLooseFiles(root, NativeExtractorHelpers.DefaultOutput(root)).Count > 0;
+        }
+
+        public override CollectorResult Run(ExtractionRequest request)
+        {
+            string rootPath = GameFileLocator.InputDirectory(request.InputPath);
+            string outputDir = request.OutputDir;
+            Directory.CreateDirectory(outputDir);
+            FileExporter exporter = new FileExporter(request.ThrowIfCancellationRequested, request.Log);
+            List<string> looseFiles = GameFileLocator.GetWolfLooseFiles(rootPath, outputDir);
+            List<string> archives = GameFileLocator.FindWolfArchiveFiles(rootPath);
+            NwjsCopyStats loose = exporter.CopyLooseFiles(rootPath, looseFiles, outputDir, "loose");
+            int extracted = loose.Extracted;
+            long bytes = loose.Bytes;
+            int errors = 0;
+            int renamed = loose.Renamed;
+            int skipped = loose.Skipped;
+
+            if (archives.Count > 0)
+            {
+                string staging = ToolRuntime.CreateSessionDirectory("wolf-run-" + Guid.NewGuid().ToString("N"));
+                try
+                {
+                    List<string> stagedArchives = WolfStaging.StageWolfFiles(rootPath, archives, staging);
+                    string cliPath = request.GetOption("wolf-cli", null) ?? ToolRuntime.EnsureWolfCliExtracted();
+                    string gameExe = WolfStaging.FindWolfGameExecutable(staging);
+                    ProcessStartInfo psi = new ProcessStartInfo
+                    {
+                        FileName = cliPath,
+                        WorkingDirectory = staging,
+                        Arguments = !string.IsNullOrWhiteSpace(gameExe)
+                            ? ExtractionPathUtils.QuoteArg(gameExe)
+                            : string.Join(" ", stagedArchives.Select(ExtractionPathUtils.QuoteArg)),
+                        UseShellExecute = false,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                        CreateNoWindow = true,
+                        StandardOutputEncoding = Encoding.UTF8,
+                        StandardErrorEncoding = Encoding.UTF8
+                    };
+                    ExternalProcessRunner runner = request.ProcessRunner ?? new ExternalProcessRunner();
+                    int exitCode = runner.Run(psi, delegate(string line) { request.Log(line); });
+                    if (exitCode != 0) errors++;
+
+                    foreach (string stagedArchive in stagedArchives)
+                    {
+                        string unpacked = Path.Combine(Path.GetDirectoryName(stagedArchive), Path.GetFileNameWithoutExtension(stagedArchive));
+                        if (!Directory.Exists(unpacked))
+                        {
+                            skipped++;
+                            continue;
+                        }
+
+                        string relative = Path.ChangeExtension(ExtractionPathUtils.MakeRelativePath(staging, stagedArchive), null);
+                        NwjsCopyStats copied = exporter.CopyLooseFiles(unpacked, GameFileLocator.EnumerateFilesSafe(unpacked, "*.*").ToList(), outputDir, Path.Combine("archives", relative));
+                        extracted += copied.Extracted;
+                        bytes += copied.Bytes;
+                        renamed += copied.Renamed;
+                        skipped += copied.Skipped;
+                    }
+                }
+                finally
+                {
+                    ToolRuntime.DeleteSessionDirectory(staging);
+                }
+            }
+
+            WolfStaging.WriteWolfDiagnostics(rootPath, outputDir, archives, looseFiles, errors, skipped);
             return new CollectorResult(extracted, bytes, renamed, skipped, errors);
         }
     }

@@ -319,7 +319,7 @@ namespace RpgmvpConverterWinForms.Tests
         [TestMethod]
         public void Registry_ContainsEveryNativeEngineExtractor()
         {
-            string[] ids = { "electron-asar", "flash-swf", "spak-dat", "legacy-rpgmaker", "kirikiri-xp3", "data-arc", "gamemaker", "alice-sact", "hsp-dpm", "tyrano", "android-apk", "godot", "java" };
+            string[] ids = { "electron-asar", "flash-swf", "spak-dat", "legacy-rpgmaker", "kirikiri-xp3", "data-arc", "gamemaker", "alice-sact", "hsp-dpm", "tyrano", "android-apk", "godot", "java", "wolf" };
             foreach (string id in ids)
                 Assert.AreEqual(id, AssetExtractorRegistry.Find(id).Id);
         }
@@ -346,7 +346,7 @@ namespace RpgmvpConverterWinForms.Tests
             Directory.CreateDirectory(root);
             try
             {
-                foreach (string id in new[] { "kirikiri-xp3", "data-arc", "gamemaker", "alice-sact", "hsp-dpm", "tyrano", "android-apk", "godot", "java" })
+                foreach (string id in new[] { "kirikiri-xp3", "data-arc", "gamemaker", "alice-sact", "hsp-dpm", "tyrano", "android-apk", "godot", "java", "wolf" })
                 {
                     IAssetExtractor extractor = AssetExtractorRegistry.Find(id);
                     Assert.IsFalse(extractor.CanExtract(root));
@@ -387,6 +387,28 @@ namespace RpgmvpConverterWinForms.Tests
                 all["mode"] = "all";
                 CollectorResult everything = extractor.Run(new ExtractionRequest(root, Path.Combine(root, "out-all"), null, null, null, all));
                 Assert.AreEqual(3, everything.Extracted);
+            }
+            finally
+            {
+                Directory.Delete(root, true);
+            }
+        }
+
+        [TestMethod]
+        public void WolfExtractor_LooseDataFiles_AreCopiedWithoutCli()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "GameAssetToolTests", "wolf-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path.Combine(root, "Data", "BasicData"));
+            try
+            {
+                File.WriteAllBytes(Path.Combine(root, "Data", "BasicData", "a.png"), new byte[] { 1, 2, 3 });
+                IAssetExtractor extractor = AssetExtractorRegistry.Find("wolf");
+                Assert.IsTrue(extractor.CanExtract(root));
+                string output = Path.Combine(root, "out");
+                CollectorResult result = extractor.Run(new ExtractionRequest(root, output));
+                Assert.AreEqual(1, result.Extracted);
+                Assert.AreEqual(0, result.Errors);
+                Assert.IsTrue(File.Exists(Path.Combine(output, "loose", "Data", "BasicData", "a.png")));
             }
             finally
             {

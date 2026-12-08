@@ -1067,6 +1067,7 @@ namespace RpgmvpConverterWinForms
         {
             DateTime start = DateTime.UtcNow;
             ExtractionRequest request = new ExtractionRequest(inputPath, outputDir, ThrowIfLocalCopyCancelled, OnExtractionProgress, SafeLog, options);
+            request.ProcessRunner = processRunner;
             CollectorResult result = AssetExtractorRegistry.Find(extractorId).Run(request);
             return new OperationResult(engineName, outputDir, result.Extracted, result.Bytes, result.Errors, result.Renamed, result.Skipped, DateTime.UtcNow - start);
         }
@@ -1177,68 +1178,7 @@ namespace RpgmvpConverterWinForms
 
         private OperationResult RunWolfExtraction(string rootPath, string outputDir)
         {
-            rootPath = GameFileLocator.InputDirectory(rootPath);
-            DateTime start = DateTime.UtcNow;
-            Directory.CreateDirectory(outputDir);
-            List<string> looseFiles = GameFileLocator.GetWolfLooseFiles(rootPath, outputDir);
-            List<string> archives = GameFileLocator.FindWolfArchiveFiles(rootPath);
-            NwjsCopyStats loose = fileExporter.CopyLooseFiles(rootPath, looseFiles, outputDir, "loose");
-            int extracted = loose.Extracted;
-            long bytes = loose.Bytes;
-            int errors = 0;
-            int renamed = loose.Renamed;
-            int skipped = loose.Skipped;
-
-            if (archives.Count > 0)
-            {
-                string staging = ToolRuntime.CreateSessionDirectory("wolf-run-" + Guid.NewGuid().ToString("N"));
-                try
-                {
-                    List<string> stagedArchives = WolfStaging.StageWolfFiles(rootPath, archives, staging);
-                    string cliPath = ToolRuntime.EnsureWolfCliExtracted();
-                    string gameExe = WolfStaging.FindWolfGameExecutable(staging);
-                    ProcessStartInfo psi = new ProcessStartInfo
-                    {
-                        FileName = cliPath,
-                        WorkingDirectory = staging,
-                        Arguments = !string.IsNullOrWhiteSpace(gameExe)
-                            ? ExtractionPathUtils.QuoteArg(gameExe)
-                            : string.Join(" ", stagedArchives.Select(ExtractionPathUtils.QuoteArg)),
-                        UseShellExecute = false,
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true,
-                        CreateNoWindow = true,
-                        StandardOutputEncoding = Encoding.UTF8,
-                        StandardErrorEncoding = Encoding.UTF8
-                    };
-                    int exitCode = processRunner.Run(psi, delegate(string line) { SafeLog(line); });
-                    if (exitCode != 0) errors++;
-
-                    foreach (string stagedArchive in stagedArchives)
-                    {
-                        string unpacked = Path.Combine(Path.GetDirectoryName(stagedArchive), Path.GetFileNameWithoutExtension(stagedArchive));
-                        if (!Directory.Exists(unpacked))
-                        {
-                            skipped++;
-                            continue;
-                        }
-
-                        string relative = Path.ChangeExtension(ExtractionPathUtils.MakeRelativePath(staging, stagedArchive), null);
-                        NwjsCopyStats copied = fileExporter.CopyLooseFiles(unpacked, GameFileLocator.EnumerateFilesSafe(unpacked, "*.*").ToList(), outputDir, Path.Combine("archives", relative));
-                        extracted += copied.Extracted;
-                        bytes += copied.Bytes;
-                        renamed += copied.Renamed;
-                        skipped += copied.Skipped;
-                    }
-                }
-                finally
-                {
-                    ToolRuntime.DeleteSessionDirectory(staging);
-                }
-            }
-
-            WolfStaging.WriteWolfDiagnostics(rootPath, outputDir, archives, looseFiles, errors, skipped);
-            return new OperationResult("WOLF RPG", outputDir, extracted, bytes, errors, renamed, skipped, DateTime.UtcNow - start);
+            return RunRegisteredExtractor("wolf", "WOLF RPG", rootPath, outputDir);
         }
 
         private async Task StartGodotExtractionAsync()
