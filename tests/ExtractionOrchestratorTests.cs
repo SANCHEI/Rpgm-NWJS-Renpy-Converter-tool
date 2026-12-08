@@ -319,7 +319,7 @@ namespace RpgmvpConverterWinForms.Tests
         [TestMethod]
         public void Registry_ContainsEveryNativeEngineExtractor()
         {
-            string[] ids = { "electron-asar", "flash-swf", "spak-dat", "legacy-rpgmaker", "kirikiri-xp3", "data-arc", "gamemaker", "alice-sact", "hsp-dpm", "tyrano", "android-apk", "godot" };
+            string[] ids = { "electron-asar", "flash-swf", "spak-dat", "legacy-rpgmaker", "kirikiri-xp3", "data-arc", "gamemaker", "alice-sact", "hsp-dpm", "tyrano", "android-apk", "godot", "java" };
             foreach (string id in ids)
                 Assert.AreEqual(id, AssetExtractorRegistry.Find(id).Id);
         }
@@ -346,7 +346,7 @@ namespace RpgmvpConverterWinForms.Tests
             Directory.CreateDirectory(root);
             try
             {
-                foreach (string id in new[] { "kirikiri-xp3", "data-arc", "gamemaker", "alice-sact", "hsp-dpm", "tyrano", "android-apk", "godot" })
+                foreach (string id in new[] { "kirikiri-xp3", "data-arc", "gamemaker", "alice-sact", "hsp-dpm", "tyrano", "android-apk", "godot", "java" })
                 {
                     IAssetExtractor extractor = AssetExtractorRegistry.Find(id);
                     Assert.IsFalse(extractor.CanExtract(root));
@@ -354,6 +354,39 @@ namespace RpgmvpConverterWinForms.Tests
                     Assert.AreEqual(0, result.Extracted);
                     Assert.AreEqual(0, result.Errors);
                 }
+            }
+            finally
+            {
+                Directory.Delete(root, true);
+            }
+        }
+
+        [TestMethod]
+        public void JavaExtractor_JarAndModes_ExtractsImagesOnlyOrEverything()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "GameAssetToolTests", "java-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                string jar = Path.Combine(root, "game.jar");
+                using (System.IO.Compression.ZipArchive zip = System.IO.Compression.ZipFile.Open(jar, System.IO.Compression.ZipArchiveMode.Create))
+                {
+                    foreach (string name in new[] { "a.png", "b.txt", "c.class" })
+                    {
+                        System.IO.Compression.ZipArchiveEntry entry = zip.CreateEntry(name);
+                        using (Stream s = entry.Open()) { byte[] data = new byte[] { 1, 2, 3, 4 }; s.Write(data, 0, data.Length); }
+                    }
+                }
+                IAssetExtractor extractor = AssetExtractorRegistry.Find("java");
+                Assert.IsTrue(extractor.CanExtract(root));
+                System.Collections.Generic.Dictionary<string, string> images = new System.Collections.Generic.Dictionary<string, string>();
+                images["mode"] = "images";
+                CollectorResult onlyImages = extractor.Run(new ExtractionRequest(root, Path.Combine(root, "out-images"), null, null, null, images));
+                Assert.AreEqual(1, onlyImages.Extracted);
+                System.Collections.Generic.Dictionary<string, string> all = new System.Collections.Generic.Dictionary<string, string>();
+                all["mode"] = "all";
+                CollectorResult everything = extractor.Run(new ExtractionRequest(root, Path.Combine(root, "out-all"), null, null, null, all));
+                Assert.AreEqual(3, everything.Extracted);
             }
             finally
             {

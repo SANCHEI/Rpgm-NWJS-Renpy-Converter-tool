@@ -80,7 +80,6 @@ namespace RpgmvpConverterWinForms
         private readonly Dictionary<string, long> externalOutputFileSizes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         private readonly List<Panel> dragHighlightPanels = new List<Panel>();
         private readonly DryScanCache<ScanSummary> dryScanCache = new DryScanCache<ScanSummary>();
-        private readonly JavaSvgPreviewRenderer svgPreviewRenderer;
         private System.Windows.Forms.Timer uiTimer;
         private ConversionRun currentRun;
         private FileSystemWatcher externalOutputWatcher;
@@ -116,11 +115,6 @@ namespace RpgmvpConverterWinForms
         public RpgmvpConverterForm(string startupPath)
         {
             startupGamePath = startupPath;
-            svgPreviewRenderer = new JavaSvgPreviewRenderer(
-                delegate { return localCopyCancellationRequested; },
-                ThrowIfLocalCopyCancelled,
-                SafeLog,
-                UpdateLocalProgress);
             fileExporter = new FileExporter(ThrowIfLocalCopyCancelled, SafeLog);
             BackgroundErrors.SetSink(SafeLog);
             BuildUi();

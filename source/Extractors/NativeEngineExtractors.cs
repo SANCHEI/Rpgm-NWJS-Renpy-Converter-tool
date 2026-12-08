@@ -237,4 +237,117 @@ namespace RpgmvpConverterWinForms
             return new CollectorResult(total.Extracted, total.Bytes, total.Renamed, total.Skipped, total.Errors);
         }
     }
+
+    /// <summary>
+    /// Java JAR archives and loose "res" folders. Option "mode": images, images-text, text, all or
+    /// images-svg (default; also renders SVG previews through resvg).
+    /// </summary>
+    internal sealed class JavaExtractorAdapter : AssetExtractorBase
+    {
+        private static JavaSvgPreviewRenderer activeRenderer;
+        private static readonly object ActiveSync = new object();
+
+        public override string Id { get { return "java"; } }
+        public override string DisplayName { get { return "Java game / JAR"; } }
+
+        /// <summary>Kills the SVG renderer processes of a running Java extraction, if any.</summary>
+        public static void CancelActive()
+        {
+            JavaSvgPreviewRenderer renderer;
+            lock (ActiveSync) renderer = activeRenderer;
+            if (renderer != null) renderer.Cancel();
+        }
+
+        public override bool CanExtract(string inputPath)
+        {
+            string root = NativeExtractorHelpers.Root(inputPath);
+            if (!Directory.Exists(root)) return false;
+            if (GameFileLocator.FindJavaArchives(inputPath).Count > 0) return true;
+            return GameFileLocator.GetJavaLooseFiles(root, NativeExtractorHelpers.DefaultOutput(root), "images-svg").Count > 0;
+        }
+
+        public override CollectorResult Run(ExtractionRequest request)
+        {
+            string mode = request.GetOption("mode", "images-svg");
+            string inputPath = request.InputPath;
+            string outputDir = request.OutputDir;
+            string rootPath = GameFileLocator.InputDirectory(inputPath);
+            Directory.CreateDirectory(outputDir);
+            List<string> archives = GameFileLocator.FindJavaArchives(inputPath);
+            bool allResources = string.Equals(mode, "all", StringComparison.OrdinalIgnoreCase);
+            bool textOnly = string.Equals(mode, "text", StringComparison.OrdinalIgnoreCase);
+            bool imagesText = string.Equals(mode, "images-text", StringComparison.OrdinalIgnoreCase);
+            bool renderPreviews = string.Equals(mode, "images-svg", StringComparison.OrdinalIgnoreCase);
+            FileExporter exporter = new FileExporter(request.ThrowIfCancellationRequested, request.Log);
+            List<string> looseFiles = GameFileLocator.GetJavaLooseFiles(rootPath, outputDir, mode);
+            List<string> extractedPaths = new List<string>();
+            NwjsCopyStats loose = exporter.CopyLooseFiles(rootPath, looseFiles, outputDir, "loose", extractedPaths, true);
+            int extracted = loose.Extracted;
+            long bytes = loose.Bytes;
+            int errors = 0;
+            int renamed = loose.Renamed;
+            int skipped = loose.Skipped;
+            int total = looseFiles.Count + archives.Count;
+
+            if (looseFiles.Count > 0)
+                request.ReportProgress("Java", looseFiles.Count, total, bytes);
+
+            Func<string, bool> filter = allResources ? null : (textOnly ? (Func<string, bool>)GameFileLocator.IsJavaTextFile : (imagesText ? (Func<string, bool>)GameFileLocator.IsJavaImageOrTextFile : (Func<string, bool>)GameFileLocator.IsJavaImageFile));
+            for (int i = 0; i < archives.Count; i++)
+            {
+                request.ThrowIfCancellationRequested();
+                string archive = archives[i];
+                try
+                {
+                    NwjsCopyStats stats = exporter.ExtractZipArchive(
+                        archive,
+                        outputDir,
+                        Path.Combine("archives", Path.GetFileNameWithoutExtension(archive)),
+                        filter,
+                        extractedPaths,
+                        true);
+                    extracted += stats.Extracted;
+                    bytes += stats.Bytes;
+                    renamed += stats.Renamed;
+                    skipped += stats.Skipped;
+                }
+                catch (InvalidDataException ex)
+                {
+                    skipped++;
+                    request.Log("Java JAR skipped: " + archive + ": " + ex.Message);
+                }
+                catch (Exception ex)
+                {
+                    errors++;
+                    request.Log("WARN:" + archive + ":" + ex.Message);
+                }
+                request.ReportProgress("Java", looseFiles.Count + i + 1, total, bytes);
+            }
+
+            if (renderPreviews)
+            {
+                JavaSvgPreviewRenderer renderer = new JavaSvgPreviewRenderer(
+                    delegate { return request.IsCancellationRequested; },
+                    request.ThrowIfCancellationRequested,
+                    request.Log,
+                    request.ReportProgress);
+                lock (ActiveSync) activeRenderer = renderer;
+                try
+                {
+                    SvgPreviewResult previews = renderer.Render(extractedPaths, outputDir);
+                    extracted += previews.Converted;
+                    bytes += previews.Bytes;
+                    errors += previews.Errors;
+                    renamed += previews.Renamed;
+                    skipped += previews.Skipped;
+                }
+                finally
+                {
+                    lock (ActiveSync) { if (ReferenceEquals(activeRenderer, renderer)) activeRenderer = null; }
+                }
+            }
+
+            return new CollectorResult(extracted, bytes, renamed, skipped, errors);
+        }
+    }
 }

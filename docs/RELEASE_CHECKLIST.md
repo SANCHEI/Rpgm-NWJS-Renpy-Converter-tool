@@ -2,7 +2,7 @@
 
 Use this checklist before publishing a new Game Asset Tool build.
 
-1. Update version strings in `source/Properties/AssemblyInfo.cs`, `source/Application/RpgmvpConverterForm.Ui.cs`, `source/Reporting/OperationResult.cs`, build scripts, README and CHANGELOG.
+1. Move the notes from `## Unreleased` to a new version section and stamp the version in one go: `python source/scripts/prepare_release.py X.Y.Z` (updates CHANGELOG, README badge/file name and runs `sync_version.ps1`). Manual equivalent: update version strings in `source/Properties/AssemblyInfo.cs`, `source/Application/RpgmvpConverterForm.Ui.cs`, `source/Reporting/OperationResult.cs`, build scripts, README and CHANGELOG.
 2. Run `python -m compileall source/scripts` and `git diff --check`.
 3. Build the main release with `./build_release.ps1`.
 4. Build optional experimental tools with `./build_unity_text_lab.ps1`; publish them only as `GameAssetTool-tools-experimental-v*.zip`.

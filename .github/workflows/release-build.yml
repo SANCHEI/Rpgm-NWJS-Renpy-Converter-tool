@@ -16,6 +16,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Verify tag and version stamp
+        shell: powershell
+        run: |
+          .\source\scripts\sync_version.ps1 -Check
+          if ($env:GITHUB_REF -like 'refs/tags/*') {
+            python source/scripts/prepare_release.py --check-tag $env:GITHUB_REF_NAME
+            if ($LASTEXITCODE -ne 0) { throw "Tag $env:GITHUB_REF_NAME does not match version.txt" }
+          }
+
       - name: Build release executable
         shell: powershell
         run: .\build_release.ps1
@@ -73,7 +82,8 @@ jobs:
         run: |
           gh release view $env:GITHUB_REF_NAME > $null 2>&1
           if ($LASTEXITCODE -ne 0) {
-            gh release create $env:GITHUB_REF_NAME --title "Game Asset Tool $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes "See CHANGELOG.md in the repository for release notes."
+            python source/scripts/prepare_release.py --notes $env:GITHUB_REF_NAME.TrimStart('v') | Out-File -FilePath release\NOTES.md -Encoding utf8
+            gh release create $env:GITHUB_REF_NAME --title "Game Asset Tool $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes-file release\NOTES.md
           }
 
       - name: Attach assets to GitHub release

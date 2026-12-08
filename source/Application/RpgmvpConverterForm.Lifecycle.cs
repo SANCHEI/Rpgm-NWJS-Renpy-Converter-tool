@@ -104,7 +104,7 @@ namespace RpgmvpConverterWinForms
             if (currentRun != null) currentRun.Cancel();
             if (localExtractionContext != null) localExtractionContext.Cancel();
             processRunner.KillActive(2000);
-            svgPreviewRenderer.Cancel();
+            JavaExtractorAdapter.CancelActive();
             StopExternalOutputWatcher();
             if (dryScanCancellation != null)
             {

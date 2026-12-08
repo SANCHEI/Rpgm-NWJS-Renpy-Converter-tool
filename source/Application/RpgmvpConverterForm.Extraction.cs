@@ -1135,70 +1135,10 @@ namespace RpgmvpConverterWinForms
 
         private OperationResult RunJavaExtractionWithMode(string rootPath, string outputDir, string mode)
         {
-            string inputPath = rootPath;
-            rootPath = GameFileLocator.InputDirectory(rootPath);
-            DateTime start = DateTime.UtcNow;
-            Directory.CreateDirectory(outputDir);
-            List<string> archives = GameFileLocator.FindJavaArchives(inputPath);
-            bool allResources = string.Equals(mode, "all", StringComparison.OrdinalIgnoreCase);
-            bool textOnly = string.Equals(mode, "text", StringComparison.OrdinalIgnoreCase);
-            bool imagesText = string.Equals(mode, "images-text", StringComparison.OrdinalIgnoreCase);
-            bool renderPreviews = string.Equals(mode, "images-svg", StringComparison.OrdinalIgnoreCase);
-            List<string> looseFiles = GameFileLocator.GetJavaLooseFiles(rootPath, outputDir, mode);
-            List<string> extractedPaths = new List<string>();
-            NwjsCopyStats loose = fileExporter.CopyLooseFiles(rootPath, looseFiles, outputDir, "loose", extractedPaths, true);
-            int extracted = loose.Extracted;
-            long bytes = loose.Bytes;
-            int errors = 0;
-            int renamed = loose.Renamed;
-            int skipped = loose.Skipped;
-            int total = looseFiles.Count + archives.Count;
-
-            if (looseFiles.Count > 0)
-                UpdateLocalProgress("Java", looseFiles.Count, total, bytes);
-
-            for (int i = 0; i < archives.Count; i++)
-            {
-                ThrowIfLocalCopyCancelled();
-                string archive = archives[i];
-                try
-                {
-                    NwjsCopyStats stats = fileExporter.ExtractZipArchive(
-                        archive,
-                        outputDir,
-                        Path.Combine("archives", Path.GetFileNameWithoutExtension(archive)),
-                        allResources ? null : (textOnly ? (Func<string, bool>)GameFileLocator.IsJavaTextFile : (imagesText ? (Func<string, bool>)GameFileLocator.IsJavaImageOrTextFile : (Func<string, bool>)GameFileLocator.IsJavaImageFile)),
-                        extractedPaths,
-                        true);
-                    extracted += stats.Extracted;
-                    bytes += stats.Bytes;
-                    renamed += stats.Renamed;
-                    skipped += stats.Skipped;
-                }
-                catch (InvalidDataException ex)
-                {
-                    skipped++;
-                    SafeLog("Java JAR skipped: " + archive + ": " + ex.Message);
-                }
-                catch (Exception ex)
-                {
-                    errors++;
-                    SafeLog("WARN:" + archive + ":" + ex.Message);
-                }
-                UpdateLocalProgress("Java", looseFiles.Count + i + 1, total, bytes);
-            }
-
-            if (renderPreviews)
-            {
-                SvgPreviewResult previews = svgPreviewRenderer.Render(extractedPaths, outputDir);
-                extracted += previews.Converted;
-                bytes += previews.Bytes;
-                errors += previews.Errors;
-                renamed += previews.Renamed;
-                skipped += previews.Skipped;
-            }
-
-            return new OperationResult("Java game / JAR (" + mode + ")", outputDir, extracted, bytes, errors, renamed, skipped, DateTime.UtcNow - start);
+            Dictionary<string, string> options = new Dictionary<string, string>();
+            options["mode"] = mode;
+            OperationResult result = RunRegisteredExtractor("java", "Java game / JAR (" + mode + ")", rootPath, outputDir, options);
+            return result;
         }
 
         private OperationResult RunAndroidApkExtraction(string inputPath, string outputDir)
@@ -1476,7 +1416,7 @@ namespace RpgmvpConverterWinForms
             if (localExtractionContext != null) localExtractionContext.Cancel();
             if (currentRun != null) currentRun.Cancel();
             processRunner.KillActive();
-            svgPreviewRenderer.Cancel();
+            JavaExtractorAdapter.CancelActive();
             cancelButton.Enabled = false;
             statusLabel.Text = T("Stopping...", "Остановка...");
             WriteLog("Stop requested.");
