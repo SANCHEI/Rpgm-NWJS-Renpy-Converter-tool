@@ -1,0 +1,56 @@
+name: Auto Release
+
+# Publishes a release when a push to master changes version.txt to a version that has no tag yet.
+# Workflow: python source/scripts/prepare_release.py X.Y.Z -> PR -> merge -> this workflow tags and builds.
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - version.txt
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      create: ${{ steps.tag.outputs.create }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Decide whether to release
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(tr -d '[:space:]' < version.txt)"
+          tag="v$version"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "version.txt is not X.Y.Z; skipping."; echo "create=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "Tag $tag already exists; skipping."; echo "create=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          python3 source/scripts/prepare_release.py --notes "$version" > /dev/null
+          echo "create=true" >> "$GITHUB_OUTPUT"
+
+      - name: Create tag
+        if: steps.tag.outputs.create == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/${{ steps.tag.outputs.tag }}" -f sha="$GITHUB_SHA"
+
+  release:
+    needs: tag
+    if: needs.tag.outputs.create == 'true'
+    uses: ./.github/workflows/release-build.yml
+    with:
+      tag: ${{ needs.tag.outputs.tag }}
+    permissions:
+      contents: write
