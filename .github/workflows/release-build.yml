@@ -2,6 +2,12 @@ name: Build Windows Release
 
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag (vX.Y.Z) to publish
+        required: true
+        type: string
   push:
     tags:
       - 'v*'
@@ -16,13 +22,24 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Resolve release tag
+        shell: powershell
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          $tag = ''
+          if ($env:INPUT_TAG) { $tag = $env:INPUT_TAG }
+          elseif ($env:GITHUB_REF -like 'refs/tags/*') { $tag = $env:GITHUB_REF_NAME }
+          "RELEASE_TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          if ($tag) { "Publishing $tag" } else { "No tag: build only, nothing is published" }
+
       - name: Verify tag and version stamp
         shell: powershell
         run: |
           .\source\scripts\sync_version.ps1 -Check
-          if ($env:GITHUB_REF -like 'refs/tags/*') {
-            python source/scripts/prepare_release.py --check-tag $env:GITHUB_REF_NAME
-            if ($LASTEXITCODE -ne 0) { throw "Tag $env:GITHUB_REF_NAME does not match version.txt" }
+          if ($env:RELEASE_TAG) {
+            python source/scripts/prepare_release.py --check-tag $env:RELEASE_TAG
+            if ($LASTEXITCODE -ne 0) { throw "Tag $env:RELEASE_TAG does not match version.txt" }
           }
 
       - name: Build release executable
@@ -75,23 +92,23 @@ jobs:
           path: ${{ env.TOOLS_ZIP }}
 
       - name: Ensure GitHub release exists
-        if: startsWith(github.ref, 'refs/tags/')
+        if: env.RELEASE_TAG != ''
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view $env:GITHUB_REF_NAME > $null 2>&1
+          gh release view $env:RELEASE_TAG > $null 2>&1
           if ($LASTEXITCODE -ne 0) {
-            python source/scripts/prepare_release.py --notes $env:GITHUB_REF_NAME.TrimStart('v') | Out-File -FilePath release\NOTES.md -Encoding utf8
-            gh release create $env:GITHUB_REF_NAME --title "Game Asset Tool $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes-file release\NOTES.md
+            python source/scripts/prepare_release.py --notes $($env:RELEASE_TAG.TrimStart('v')) | Out-File -FilePath release\NOTES.md -Encoding utf8
+            gh release create $env:RELEASE_TAG --title "Game Asset Tool $($env:RELEASE_TAG.TrimStart('v'))" --notes-file release\NOTES.md
           }
 
       - name: Attach assets to GitHub release
-        if: startsWith(github.ref, 'refs/tags/')
+        if: env.RELEASE_TAG != ''
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $assets = @($env:RELEASE_EXE, 'release\SHA256.txt')
           if ($env:TOOLS_ZIP) { $assets += $env:TOOLS_ZIP }
-          gh release upload $env:GITHUB_REF_NAME @assets --clobber
+          gh release upload $env:RELEASE_TAG @assets --clobber

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- CI: merging a `version.txt` change into master creates the tag and publishes the release automatically (`auto-release.yml`, reusable `release-build.yml`).
 - Refactor: the main form is split into partial files (`Ui.*`, Extraction, Gallery); the results gallery is split into layout/indexer/thumbnail/preview/manifest classes.
 - Refactor: engines now plug in through `IAssetExtractor` / `AssetExtractorRegistry` (KiriKiri, DataArc, GameMaker, Alice SACT, HSP DPM, TyranoScript, Android APK, Godot); `ExtractionRequest` supports named options.
 - Python scripts share helpers through `gat_common.py`; duplicated C# utilities were consolidated.
