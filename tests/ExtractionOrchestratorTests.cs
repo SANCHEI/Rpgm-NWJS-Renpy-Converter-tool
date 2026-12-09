@@ -437,5 +437,17 @@ namespace RpgmvpConverterWinForms.Tests
             Assert.AreEqual(2, reader.Renamed);
             Assert.AreEqual(3, reader.Skipped);
         }
+
+        [TestMethod]
+        public void CollectorResult_PlusAndOperationResultFrom_KeepAllCounters()
+        {
+            CollectorResult sum = new CollectorResult(1, 10, 2, 3, 4).Plus(new CollectorResult(5, 50, 6, 7, 8));
+            OperationResult op = OperationResult.From("X", "out", sum, TimeSpan.FromSeconds(1));
+            Assert.AreEqual(6, op.Extracted);
+            Assert.AreEqual(60L, op.Bytes);
+            Assert.AreEqual(8, op.Renamed);
+            Assert.AreEqual(10, op.Skipped);
+            Assert.AreEqual(12, op.Errors);
+        }
     }
 }

@@ -1069,7 +1069,7 @@ namespace RpgmvpConverterWinForms
             ExtractionRequest request = new ExtractionRequest(inputPath, outputDir, ThrowIfLocalCopyCancelled, OnExtractionProgress, SafeLog, options);
             request.ProcessRunner = processRunner;
             CollectorResult result = AssetExtractorRegistry.Find(extractorId).Run(request);
-            return new OperationResult(engineName, outputDir, result.Extracted, result.Bytes, result.Errors, result.Renamed, result.Skipped, DateTime.UtcNow - start);
+            return OperationResult.From(engineName, outputDir, result, DateTime.UtcNow - start);
         }
 
         private OperationResult RunLegacyRpgMakerExtraction(string inputPath, string outputDir)
@@ -1278,7 +1278,7 @@ namespace RpgmvpConverterWinForms
             ExtractionRequest request = new ExtractionRequest(rootPath, outputDir, ThrowIfLocalCopyCancelled, OnExtractionProgress, SafeLog, options);
             request.ProcessRunner = processRunner;
             CollectorResult result = new PythonScriptExtractor(engineName, scriptFile, resourceName).Run(request);
-            return new OperationResult(engineName, outputDir, result.Extracted, result.Bytes, result.Errors, result.Renamed, result.Skipped, DateTime.UtcNow - start);
+            return OperationResult.From(engineName, outputDir, result, DateTime.UtcNow - start);
         }
 
         private void TogglePause()
