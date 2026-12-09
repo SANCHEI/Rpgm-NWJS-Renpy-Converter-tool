@@ -319,7 +319,7 @@ namespace RpgmvpConverterWinForms.Tests
         [TestMethod]
         public void Registry_ContainsEveryNativeEngineExtractor()
         {
-            string[] ids = { "electron-asar", "flash-swf", "spak-dat", "legacy-rpgmaker", "kirikiri-xp3", "data-arc", "gamemaker", "alice-sact", "hsp-dpm", "tyrano", "android-apk", "godot", "java", "wolf", "unity" };
+            string[] ids = { "electron-asar", "flash-swf", "spak-dat", "legacy-rpgmaker", "kirikiri-xp3", "data-arc", "gamemaker", "alice-sact", "hsp-dpm", "tyrano", "android-apk", "godot", "java", "wolf", "unity", "nwjs", "renpy", "unreal" };
             foreach (string id in ids)
                 Assert.AreEqual(id, AssetExtractorRegistry.Find(id).Id);
         }
@@ -466,6 +466,35 @@ namespace RpgmvpConverterWinForms.Tests
             ScriptProtocolReader plain = new ScriptProtocolReader("X", events.Add, null);
             plain.Handle("PHASE:scan");
             Assert.AreEqual(2, events.Count);
+        }
+
+        [TestMethod]
+        public void NwjsExtractor_LooseFilesAndPackage_AreExtracted()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "GameAssetToolTests", "nwjs-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path.Combine(root, "www", "img"));
+            try
+            {
+                File.WriteAllText(Path.Combine(root, "package.json"), "{}");
+                File.WriteAllBytes(Path.Combine(root, "www", "img", "a.png"), new byte[] { 1, 2, 3 });
+                using (System.IO.Compression.ZipArchive zip = System.IO.Compression.ZipFile.Open(Path.Combine(root, "package.nw"), System.IO.Compression.ZipArchiveMode.Create))
+                {
+                    System.IO.Compression.ZipArchiveEntry entry = zip.CreateEntry("img/b.png");
+                    using (Stream s = entry.Open()) { s.Write(new byte[] { 9, 9 }, 0, 2); }
+                }
+                IAssetExtractor extractor = AssetExtractorRegistry.Find("nwjs");
+                Assert.IsTrue(extractor.CanExtract(root));
+                string output = Path.Combine(root, "out");
+                System.Collections.Generic.List<int> totals = new System.Collections.Generic.List<int>();
+                CollectorResult result = extractor.Run(new ExtractionRequest(root, output, null, delegate(ExtractionProgressEvent e) { totals.Add(e.Total); }, null));
+                Assert.IsTrue(result.Extracted >= 2);
+                Assert.AreEqual(0, result.Errors);
+                Assert.IsTrue(totals.Count > 0);
+            }
+            finally
+            {
+                Directory.Delete(root, true);
+            }
         }
     }
 }

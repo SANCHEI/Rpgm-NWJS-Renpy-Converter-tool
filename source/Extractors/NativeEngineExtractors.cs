@@ -439,4 +439,177 @@ namespace RpgmvpConverterWinForms
             return new CollectorResult(extracted, bytes, renamed, skipped, errors);
         }
     }
+
+    /// <summary>NW.js games: loose www files plus package.nw / app.nw zip archives.</summary>
+    internal sealed class NwjsExtractorAdapter : AssetExtractorBase
+    {
+        public override string Id { get { return "nwjs"; } }
+        public override string DisplayName { get { return "NWJS"; } }
+
+        public override bool CanExtract(string inputPath)
+        {
+            string root = NativeExtractorHelpers.Root(inputPath);
+            return Directory.Exists(root) && GameProbes.IsNwjsGame(root);
+        }
+
+        public override CollectorResult Run(ExtractionRequest request)
+        {
+            string rootPath = GameFileLocator.InputDirectory(request.InputPath);
+            string outputDir = request.OutputDir;
+            Directory.CreateDirectory(outputDir);
+            List<string> looseFiles = GameFileLocator.GetNwjsLooseFiles(rootPath, outputDir);
+            List<string> archives = GameFileLocator.FindNwjsPackageArchives(rootPath);
+            int total = looseFiles.Count + archives.Count;
+            int processed = 0;
+            int extracted = 0;
+            long bytes = 0;
+            int errors = 0;
+            int renamed = 0;
+            int skipped = 0;
+            FileExporter exporter = new FileExporter(request.ThrowIfCancellationRequested, request.Log);
+
+            request.Log("NWJS: found " + looseFiles.Count + " loose file(s), " + archives.Count + " archive(s)");
+            request.ReportProgress("NWJS", 0, total, 0);
+
+            foreach (string source in looseFiles)
+            {
+                request.ThrowIfCancellationRequested();
+                try
+                {
+                    string originalRelative = ExtractionPathUtils.MakeRelativePath(rootPath, source);
+                    string relative = HiddenMediaExtensions.NormalizeRelativePath(originalRelative, source);
+                    FileExporter.DeleteStaleRenamedOutput(outputDir, Path.Combine("loose", originalRelative), Path.Combine("loose", relative));
+                    string destination = ExtractionPathUtils.GetSafeOutputPath(outputDir, Path.Combine("loose", relative));
+                    Directory.CreateDirectory(Path.GetDirectoryName(destination));
+                    File.Copy(source, destination, true);
+                    extracted++;
+                    bytes += ExtractionPathUtils.SafeFileLength(destination);
+                }
+                catch (Exception ex)
+                {
+                    errors++;
+                    request.Log("WARN:" + source + ":" + ex.Message);
+                }
+                processed++;
+                request.ReportProgress("NWJS", processed, total, bytes);
+            }
+
+            foreach (string archive in archives)
+            {
+                request.ThrowIfCancellationRequested();
+                try
+                {
+                    NwjsCopyStats stats = exporter.ExtractZipArchive(archive, outputDir, Path.Combine("archives", Path.GetFileNameWithoutExtension(archive)), null, null, true);
+                    extracted += stats.Extracted;
+                    bytes += stats.Bytes;
+                    renamed += stats.Renamed;
+                    skipped += stats.Skipped;
+                }
+                catch (InvalidDataException ex)
+                {
+                    skipped++;
+                    request.Log("NWJS package skipped: " + archive + ": " + ex.Message);
+                }
+                catch (Exception ex)
+                {
+                    errors++;
+                    request.Log("WARN:" + archive + ":" + ex.Message);
+                }
+                processed++;
+                request.ReportProgress("NWJS", processed, total, bytes);
+            }
+
+            return new CollectorResult(extracted, bytes, renamed, skipped, errors);
+        }
+    }
+
+    /// <summary>
+    /// Ren'Py RPA archives: native reader where possible, unrpa through the portable runtime otherwise.
+    /// Option "archives" (paths separated by '|') overrides the discovered archive list.
+    /// </summary>
+    internal sealed class RenpyExtractorAdapter : AssetExtractorBase
+    {
+        public override string Id { get { return "renpy"; } }
+        public override string DisplayName { get { return "Ren'Py"; } }
+
+        public override bool CanExtract(string inputPath)
+        {
+            return GameFileLocator.FindRenpyArchives(inputPath).Count > 0;
+        }
+
+        public override CollectorResult Run(ExtractionRequest request)
+        {
+            string archivesOption = request.GetOption("archives", "");
+            List<string> archives = archivesOption.Length > 0
+                ? archivesOption.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries).ToList()
+                : GameFileLocator.FindRenpyArchives(request.InputPath);
+            string gameFolder = archivesOption.Length > 0 ? request.InputPath : GameFileLocator.GetRenpyGameFolder(request.InputPath);
+            string outputDir = request.OutputDir;
+            int errors = 0;
+            int renamed = 0;
+            Directory.CreateDirectory(outputDir);
+            for (int i = 0; i < archives.Count; i++)
+            {
+                request.ThrowIfCancellationRequested();
+                string archive = archives[i];
+                string relative = ExtractionPathUtils.MakeRelativePath(gameFolder, archive);
+                string subfolder = Path.ChangeExtension(relative, null);
+                string archiveOutput = Path.Combine(outputDir, ExtractionPathUtils.SanitizeRelativePath(subfolder));
+                bool pathRenamed;
+                archiveOutput = ExtractionPathUtils.GetUniqueDirectoryPath(archiveOutput, out pathRenamed);
+                if (pathRenamed) renamed++;
+                Directory.CreateDirectory(archiveOutput);
+
+                request.ReportProgress("Ren'Py", i, archives.Count, 0);
+                request.Log("Processing RPA: " + relative);
+
+                if (RpaExtractor.HasNativeSupport(archive))
+                {
+                    try
+                    {
+                        RpaExtractionResult native = RpaExtractor.ExtractArchive(archive, archiveOutput, delegate(string line) { request.Log(line); });
+                        request.Log("Ren'Py native: " + native.Extracted + " file(s), " + PathAndFormatUtils.FormatBytes(native.Bytes));
+                    }
+                    catch (Exception ex)
+                    {
+                        errors++;
+                        request.Log("WARN:" + Path.GetFileName(archive) + ": " + ex.Message);
+                    }
+                    continue;
+                }
+
+                ProcessStartInfo psi = PortableRuntime.CreatePythonProcessInfo();
+                psi.Arguments = "-m unrpa -m -p " + ExtractionPathUtils.QuoteArg(archiveOutput) + " " + ExtractionPathUtils.QuoteArg(archive);
+                ExternalProcessRunner runner = request.ProcessRunner ?? new ExternalProcessRunner();
+                int exitCode = runner.Run(psi, delegate(string line) { request.Log(line); });
+                if (exitCode != 0) errors++;
+            }
+
+            FileStats stats = PathAndFormatUtils.GetFileStats(outputDir);
+            return new CollectorResult(stats.Count, stats.Bytes, renamed, 0, errors);
+        }
+    }
+
+    /// <summary>Unreal Engine: PAK archives (native reader) followed by IoStore containers (portable script) when present. Option "key" is the AES key.</summary>
+    internal sealed class UnrealExtractorAdapter : AssetExtractorBase
+    {
+        public override string Id { get { return "unreal"; } }
+        public override string DisplayName { get { return "Unreal experimental"; } }
+
+        public override bool CanExtract(string inputPath)
+        {
+            string root = NativeExtractorHelpers.Root(inputPath);
+            return new PythonUnrealPakExtractor().CanExtract(root) || GameFileLocator.HasIoStoreArchives(root);
+        }
+
+        public override CollectorResult Run(ExtractionRequest request)
+        {
+            Directory.CreateDirectory(request.OutputDir);
+            UnrealPakExtractionResult pak = new PythonUnrealPakExtractor().ExtractArchive(request.InputPath, request.OutputDir, delegate(string line) { request.Log(line); });
+            CollectorResult result = new CollectorResult(pak.Extracted, pak.Bytes, 0, pak.Skipped, pak.Errors);
+            if (!GameFileLocator.HasIoStoreArchives(request.InputPath)) return result;
+            CollectorResult ioStore = new PythonScriptExtractor("Unreal IoStore", "extract_iostore.py", "RpgmvpConverterWinForms.scripts.extract_iostore.py").Run(request);
+            return result.Plus(ioStore);
+        }
+    }
 }
