@@ -142,7 +142,7 @@ namespace RpgmvpConverterWinForms
                         }
                         skipped++;
                         diagnostics.Add(DiagnosticZipLine(archivePath, entry.FullName,
-                            "ZipCrypto-encrypted entry: password recovery failed (protected)"));
+                            "Encrypted entry (ZipCrypto or WinZip AES): password recovery failed (protected)"));
                         log("Archive entry skipped (encrypted): " + entry.FullName);
                         continue;
                     }

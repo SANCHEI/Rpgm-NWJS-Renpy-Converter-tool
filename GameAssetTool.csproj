@@ -122,6 +122,7 @@
     <Compile Include="source\Extractors\AliceSactExtractor.cs" />
     <Compile Include="source\Extractors\RpgmCrypt.cs" />
     <Compile Include="source\Extractors\ZipPasswordRecovery.cs" />
+    <Compile Include="source\Extractors\ZipAesDecryptor.cs" />
     <Compile Include="source\Extractors\KirikiriXp3Extractor.cs" />
     <Compile Include="source\Extractors\ArcExtractor.cs" />
     <Compile Include="source\Extractors\GameMakerExtractor.cs" />

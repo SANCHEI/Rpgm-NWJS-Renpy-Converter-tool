@@ -17,8 +17,8 @@ namespace RpgmvpConverterWinForms
     /// small config files plus the game-root file names) and decrypts
     /// entries with the classic PKWARE stream cipher (12-byte encryption
     /// header, CRC check byte).  Encrypted ZIP password/key recovery for
-    /// AES (WinZip) archives is NOT implemented - only the traditional
-    /// ZipCrypto method (general purpose bit 0 set, methods 0/8).
+    /// AES (WinZip AE-1/AE-2, method 99) entries are recovered too, through
+    /// <see cref="ZipAesDecryptor"/>, with the same candidate passwords.
     /// </summary>
     internal static class ZipPasswordRecovery
     {
@@ -65,10 +65,20 @@ namespace RpgmvpConverterWinForms
                     if (!string.IsNullOrEmpty(parentRoot))
                         AddCandidates(CollectCandidatePasswords(parentRoot), candidates);
 
+                    int aesStrength = 0;
+                    ushort aesMethod = 0;
+                    bool isAes = entry.Method == ZipAesDecryptor.AesMethod
+                        && ZipAesDecryptor.TryParseExtra(ReadLocalExtra(stream, entry), out aesStrength, out aesMethod);
+                    if (entry.Method == ZipAesDecryptor.AesMethod && !isAes)
+                        return false;
+
                     byte[] plain;
                     foreach (string candidate in candidates)
                     {
-                        if (TryDecrypt(compressed, entry.Method, entry.Crc, entry.UncompressedSize, candidate, out plain))
+                        bool recovered = isAes
+                            ? ZipAesDecryptor.TryDecrypt(compressed, aesStrength, aesMethod, entry.UncompressedSize, candidate, out plain)
+                            : TryDecrypt(compressed, entry.Method, entry.Crc, entry.UncompressedSize, candidate, out plain);
+                        if (recovered)
                         {
                             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(destinationPath)));
                             File.WriteAllBytes(destinationPath, plain);
@@ -445,6 +455,19 @@ namespace RpgmvpConverterWinForms
             if (ReadExactly(stream, data, data.Length) != data.Length)
                 throw new InvalidDataException("ZIP entry data truncated.");
             return data;
+        }
+
+        private static byte[] ReadLocalExtra(Stream stream, RawZipEntry entry)
+        {
+            stream.Position = entry.LocalHeaderOffset;
+            byte[] header = new byte[30];
+            if (ReadExactly(stream, header, 30) != 30 || ReadUInt32LE(header, 0) != LocalHeaderSignature)
+                return null;
+            ushort nameLength = ReadUInt16LE(header, 26);
+            ushort extraLength = ReadUInt16LE(header, 28);
+            stream.Position = entry.LocalHeaderOffset + 30 + nameLength;
+            byte[] extra = new byte[extraLength];
+            return ReadExactly(stream, extra, extra.Length) == extra.Length ? extra : null;
         }
 
         private static int ReadExactly(Stream stream, byte[] buffer, int count)

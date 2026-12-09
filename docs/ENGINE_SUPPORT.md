@@ -31,7 +31,7 @@
 
 - Godot encrypted PCK extraction still requires a discoverable or manually supplied key.
 - GPU texture containers decode to PNG through the built-in backend for DDS (uncompressed, DXT1/3/5, BC1-BC5, BC7 and BC6H), KTX1/KTX2, PVR3 (PVRTC1), PKM (ETC1/ETC2) and raw ASTC. BC6H previews are tone-mapped to 8-bit with the raw block data kept as a `.bc6h.bin` companion. CRN/CRND crunch payloads and PVRTC-II stay as original files, and KTX2 BasisLZ supercompression is skipped.
-- ZIP-compatible archives write diagnostics for skipped, unreadable or protected entries. Traditional ZipCrypto-encrypted entries are recovered when a matching password is found in the game folder; AES-encrypted ZIP entries still require an external tool.
+- ZIP-compatible archives write diagnostics for skipped, unreadable or protected entries. ZipCrypto and WinZip AES (AE-1/AE-2, AES-128/192/256) encrypted entries are recovered when a matching password is found in the game folder.
 - APK route hints point to the best next extractor/folder after unpacking and the results dialog can launch that route. They do not guarantee that every inner engine archive is fully supported.
 - Non-ZIP NWJS `.nw` package formats are reported and skipped.
 - Flash LZMA-compressed `ZWS` files are reported and skipped.
