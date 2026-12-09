@@ -37,6 +37,15 @@ namespace RpgmvpConverterWinForms
         /// <summary>Runner for external processes; set by the caller so that "Stop" can kill them. Extractors fall back to their own runner.</summary>
         public ExternalProcessRunner ProcessRunner { get; set; }
 
+        /// <summary>Optional callback for engines that report named phases (for example Unity: scan, direct, archives).</summary>
+        public Action<string> PhaseChanged { get; set; }
+
+        public void ReportPhase(string phase)
+        {
+            Action<string> callback = PhaseChanged;
+            if (callback != null) callback(phase);
+        }
+
         public string InputPath { get; private set; }
         public string OutputDir { get; private set; }
 

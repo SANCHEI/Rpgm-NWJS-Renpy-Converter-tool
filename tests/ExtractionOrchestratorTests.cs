@@ -319,7 +319,7 @@ namespace RpgmvpConverterWinForms.Tests
         [TestMethod]
         public void Registry_ContainsEveryNativeEngineExtractor()
         {
-            string[] ids = { "electron-asar", "flash-swf", "spak-dat", "legacy-rpgmaker", "kirikiri-xp3", "data-arc", "gamemaker", "alice-sact", "hsp-dpm", "tyrano", "android-apk", "godot", "java", "wolf" };
+            string[] ids = { "electron-asar", "flash-swf", "spak-dat", "legacy-rpgmaker", "kirikiri-xp3", "data-arc", "gamemaker", "alice-sact", "hsp-dpm", "tyrano", "android-apk", "godot", "java", "wolf", "unity", "nwjs", "renpy", "unreal" };
             foreach (string id in ids)
                 Assert.AreEqual(id, AssetExtractorRegistry.Find(id).Id);
         }
@@ -448,6 +448,53 @@ namespace RpgmvpConverterWinForms.Tests
             Assert.AreEqual(8, op.Renamed);
             Assert.AreEqual(10, op.Skipped);
             Assert.AreEqual(12, op.Errors);
+        }
+
+        [TestMethod]
+        public void ScriptProtocolReader_ForwardsPhasesAndDirectProgress()
+        {
+            System.Collections.Generic.List<ExtractionProgressEvent> events = new System.Collections.Generic.List<ExtractionProgressEvent>();
+            System.Collections.Generic.List<string> phases = new System.Collections.Generic.List<string>();
+            ScriptProtocolReader reader = new ScriptProtocolReader("Unity archives", events.Add, null, phases.Add, "Unity direct media");
+            reader.Handle("PHASE: direct");
+            reader.Handle("DIRECT_PROGRESS:4:8:100");
+            reader.Handle("PROGRESS:1:2:50");
+            Assert.AreEqual(1, phases.Count);
+            Assert.AreEqual("direct", phases[0]);
+            Assert.AreEqual("Unity direct media", events[0].Operation);
+            Assert.AreEqual("Unity archives", events[1].Operation);
+            ScriptProtocolReader plain = new ScriptProtocolReader("X", events.Add, null);
+            plain.Handle("PHASE:scan");
+            Assert.AreEqual(2, events.Count);
+        }
+
+        [TestMethod]
+        public void NwjsExtractor_LooseFilesAndPackage_AreExtracted()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "GameAssetToolTests", "nwjs-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path.Combine(root, "www", "img"));
+            try
+            {
+                File.WriteAllText(Path.Combine(root, "package.json"), "{}");
+                File.WriteAllBytes(Path.Combine(root, "www", "img", "a.png"), new byte[] { 1, 2, 3 });
+                using (System.IO.Compression.ZipArchive zip = System.IO.Compression.ZipFile.Open(Path.Combine(root, "package.nw"), System.IO.Compression.ZipArchiveMode.Create))
+                {
+                    System.IO.Compression.ZipArchiveEntry entry = zip.CreateEntry("img/b.png");
+                    using (Stream s = entry.Open()) { s.Write(new byte[] { 9, 9 }, 0, 2); }
+                }
+                IAssetExtractor extractor = AssetExtractorRegistry.Find("nwjs");
+                Assert.IsTrue(extractor.CanExtract(root));
+                string output = Path.Combine(root, "out");
+                System.Collections.Generic.List<int> totals = new System.Collections.Generic.List<int>();
+                CollectorResult result = extractor.Run(new ExtractionRequest(root, output, null, delegate(ExtractionProgressEvent e) { totals.Add(e.Total); }, null));
+                Assert.IsTrue(result.Extracted >= 2);
+                Assert.AreEqual(0, result.Errors);
+                Assert.IsTrue(totals.Count > 0);
+            }
+            finally
+            {
+                Directory.Delete(root, true);
+            }
         }
     }
 }

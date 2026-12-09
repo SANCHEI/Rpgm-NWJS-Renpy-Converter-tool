@@ -370,52 +370,9 @@ namespace RpgmvpConverterWinForms
 
         private OperationResult RunRenpyExtraction(string gameFolder, List<string> archives, List<bool> nativeSupport, string outputDir)
         {
-            DateTime start = DateTime.UtcNow;
-            int errors = 0;
-            int renamed = 0;
-            Directory.CreateDirectory(outputDir);
-            for (int i = 0; i < archives.Count; i++)
-            {
-                string archive = archives[i];
-                string relative = ExtractionPathUtils.MakeRelativePath(gameFolder, archive);
-                string subfolder = Path.ChangeExtension(relative, null);
-                string archiveOutput = Path.Combine(outputDir, ExtractionPathUtils.SanitizeRelativePath(subfolder));
-                bool pathRenamed;
-                archiveOutput = ExtractionPathUtils.GetUniqueDirectoryPath(archiveOutput, out pathRenamed);
-                if (pathRenamed) renamed++;
-                Directory.CreateDirectory(archiveOutput);
-
-                BeginUi(delegate
-                {
-                    statusLabel.Text = "Ren'Py: " + Path.GetFileName(archive);
-                    progressBar.Value = Math.Min(i, progressBar.Maximum);
-                    statsLabel.Text = "Archives: " + i + " / " + archives.Count;
-                });
-                SafeLog("Processing RPA: " + relative);
-
-                if (i < nativeSupport.Count && nativeSupport[i])
-                {
-                    try
-                    {
-                        RpaExtractionResult native = RpaExtractor.ExtractArchive(archive, archiveOutput, delegate(string line) { SafeLog(line); });
-                        SafeLog("Ren'Py native: " + native.Extracted + " file(s), " + PathAndFormatUtils.FormatBytes(native.Bytes));
-                    }
-                    catch (Exception ex)
-                    {
-                        errors++;
-                        SafeLog("WARN:" + Path.GetFileName(archive) + ": " + ex.Message);
-                    }
-                    continue;
-                }
-
-                ProcessStartInfo psi = CreatePythonProcessInfo();
-                psi.Arguments = "-m unrpa -m -p " + ExtractionPathUtils.QuoteArg(archiveOutput) + " " + ExtractionPathUtils.QuoteArg(archive);
-                int exitCode = processRunner.Run(psi, delegate(string line) { SafeLog(line); });
-                if (exitCode != 0) errors++;
-            }
-
-            FileStats stats = PathAndFormatUtils.GetFileStats(outputDir);
-            return new OperationResult("Ren'Py", outputDir, stats.Count, stats.Bytes, errors, renamed, DateTime.UtcNow - start);
+            Dictionary<string, string> options = new Dictionary<string, string>();
+            options["archives"] = string.Join("|", archives);
+            return RunRegisteredExtractor("renpy", "Ren'Py", gameFolder, outputDir, options);
         }
 
         private async Task StartRenpyLooseExtractionAsync(string rootPath, string gameFolder)
@@ -494,102 +451,38 @@ namespace RpgmvpConverterWinForms
 
         private OperationResult RunUnityExtraction(string rootPath, string outputDir, UnityExtractionConfig config)
         {
+            Dictionary<string, string> options = new Dictionary<string, string>();
+            options["mode"] = config.Mode;
+            options["bundles"] = config.IncludeBundles ? "1" : "0";
             DateTime start = DateTime.UtcNow;
-            Directory.CreateDirectory(outputDir);
-            string scriptPath = PortableRuntime.CreateSessionFilePath("extract_unity.py");
-            PythonScriptWriter.Write(scriptPath, "RpgmvpConverterWinForms.scripts.extract_unity.py");
+            ExtractionRequest request = new ExtractionRequest(rootPath, outputDir, ThrowIfLocalCopyCancelled, OnExtractionProgress, SafeLog, options);
+            request.ProcessRunner = processRunner;
+            request.PhaseChanged = OnUnityPhase;
+            CollectorResult result = AssetExtractorRegistry.Find("unity").Run(request);
+            return OperationResult.From("Unity", outputDir, result, DateTime.UtcNow - start);
+        }
 
-            int extracted = 0;
-            long bytes = 0;
-            int errors = 0;
-            int renamed = 0;
-            int skipped = 0;
-            string unityPhase = "scan";
-
-            ProcessStartInfo psi = CreatePythonProcessInfo();
-            psi.Arguments = ExtractionPathUtils.QuoteArg(scriptPath);
-            config.ApplyTo(psi, rootPath, outputDir);
-
-            int exitCode = processRunner.Run(psi, delegate(string line)
+        private void OnUnityPhase(string phase)
+        {
+            BeginUi(delegate
             {
-                if (line.StartsWith("TOTAL:", StringComparison.Ordinal))
+                progressBar.Value = 0;
+                if (phase == "scan")
                 {
-                    int total = PathAndFormatUtils.ParseInt(line, 1);
-                    BeginUi(delegate
-                    {
-                        progressBar.Maximum = Math.Max(total, 1);
-                        progressBar.Value = 0;
-                        statusLabel.Text = T("Unity: scan complete", "Unity: проверка завершена");
-                        statsLabel.Text = T("Archives found: ", "Архивов найдено: ") + total;
-                    });
+                    statusLabel.Text = T("Unity: scanning files", "Unity: поиск файлов");
+                    statsLabel.Text = T("Looking for .assets, .bundle, .unity3d and direct media files...", "Поиск .assets, .bundle, .unity3d и открытых медиа...");
                 }
-                else if (line.StartsWith("PHASE:", StringComparison.Ordinal))
+                else if (phase == "direct")
                 {
-                    unityPhase = line.Substring("PHASE:".Length).Trim();
-                    BeginUi(delegate
-                    {
-                        if (unityPhase == "scan")
-                        {
-                            progressBar.Value = 0;
-                            statusLabel.Text = T("Unity: scanning files", "Unity: поиск файлов");
-                            statsLabel.Text = T("Looking for .assets, .bundle, .unity3d and direct media files...", "Поиск .assets, .bundle, .unity3d и открытых медиа...");
-                        }
-                        else if (unityPhase == "direct")
-                        {
-                            progressBar.Value = 0;
-                            statusLabel.Text = T("Unity: copying direct media", "Unity: копирование открытых медиа");
-                            statsLabel.Text = T("Copying files already present outside Unity archives...", "Копирование файлов, которые уже лежат вне Unity-архивов...");
-                        }
-                        else if (unityPhase == "archives")
-                        {
-                            progressBar.Value = 0;
-                            statusLabel.Text = T("Unity: extracting archives", "Unity: извлечение архивов");
-                            statsLabel.Text = T("Exporting textures/videos from Unity archives...", "Экспорт текстур/видео из Unity-архивов...");
-                        }
-                    });
+                    statusLabel.Text = T("Unity: copying direct media", "Unity: копирование открытых медиа");
+                    statsLabel.Text = T("Copying files already present outside Unity archives...", "Копирование файлов, которые уже лежат вне Unity-архивов...");
                 }
-                else if (line.StartsWith("DIRECT_PROGRESS:", StringComparison.Ordinal))
+                else if (phase == "archives")
                 {
-                    int processed = PathAndFormatUtils.ParseInt(line, 1);
-                    int total = PathAndFormatUtils.ParseInt(line, 2);
-                    long currentBytes = PathAndFormatUtils.ParseLong(line, 3);
-                    BeginUi(delegate
-                    {
-                        progressBar.Maximum = Math.Max(total, 1);
-                        progressBar.Value = Math.Min(processed, progressBar.Maximum);
-                        statusLabel.Text = T("Unity direct media: ", "Unity открытые медиа: ") + processed + " / " + total;
-                        statsLabel.Text = T("Copied direct files: ", "Скопировано открытых файлов: ") + processed + " / " + total + T(" | Size: ", " | Размер: ") + PathAndFormatUtils.FormatBytes(currentBytes);
-                    });
-                }
-                else if (line.StartsWith("PROGRESS:", StringComparison.Ordinal))
-                {
-                    int processed = PathAndFormatUtils.ParseInt(line, 1);
-                    int total = PathAndFormatUtils.ParseInt(line, 2);
-                    long currentBytes = PathAndFormatUtils.ParseLong(line, 3);
-                    BeginUi(delegate
-                    {
-                        progressBar.Maximum = Math.Max(total, 1);
-                        progressBar.Value = Math.Min(processed, progressBar.Maximum);
-                        statusLabel.Text = T("Unity archives: ", "Unity архивы: ") + processed + " / " + total;
-                        statsLabel.Text = T("Archives: ", "Архивы: ") + processed + " / " + total + T(" | Extracted size: ", " | Извлечено: ") + PathAndFormatUtils.FormatBytes(currentBytes);
-                    });
-                }
-                else if (line.StartsWith("RESULT:", StringComparison.Ordinal))
-                {
-                    extracted = PathAndFormatUtils.ParseInt(line, 1);
-                    bytes = PathAndFormatUtils.ParseLong(line, 2);
-                    errors = PathAndFormatUtils.ParseInt(line, 3);
-                    renamed = PathAndFormatUtils.ParseInt(line, 4);
-                    skipped = PathAndFormatUtils.ParseInt(line, 5);
-                }
-                else
-                {
-                    SafeLog(line);
+                    statusLabel.Text = T("Unity: extracting archives", "Unity: извлечение архивов");
+                    statsLabel.Text = T("Exporting textures/videos from Unity archives...", "Экспорт текстур/видео из Unity-архивов...");
                 }
             });
-
-            if (exitCode != 0 && errors == 0) errors = 1;
-            return new OperationResult("Unity", outputDir, extracted, bytes, errors, renamed, skipped, DateTime.UtcNow - start);
         }
 
         private async Task StartNwjsExtractionAsync()
@@ -629,79 +522,7 @@ namespace RpgmvpConverterWinForms
 
         private OperationResult RunNwjsExtraction(string rootPath, string outputDir)
         {
-            DateTime start = DateTime.UtcNow;
-            Directory.CreateDirectory(outputDir);
-            List<string> looseFiles = GameFileLocator.GetNwjsLooseFiles(rootPath, outputDir);
-            List<string> archives = GameFileLocator.FindNwjsPackageArchives(rootPath);
-            int total = looseFiles.Count + archives.Count;
-            int processed = 0;
-            int extracted = 0;
-            long bytes = 0;
-            int errors = 0;
-            int renamed = 0;
-            int skipped = 0;
-
-            BeginUi(delegate
-            {
-                progressBar.Maximum = Math.Max(total, 1);
-                progressBar.Value = 0;
-                statusLabel.Text = "NWJS: found " + looseFiles.Count + " loose file(s), " + archives.Count + " archive(s)";
-            });
-
-            foreach (string source in looseFiles)
-            {
-                ThrowIfLocalCopyCancelled();
-                try
-                {
-                    string originalRelative = ExtractionPathUtils.MakeRelativePath(rootPath, source);
-                    string relative = HiddenMediaExtensions.NormalizeRelativePath(originalRelative, source);
-                    FileExporter.DeleteStaleRenamedOutput(outputDir, Path.Combine("loose", originalRelative), Path.Combine("loose", relative));
-                    string destination = ExtractionPathUtils.GetSafeOutputPath(outputDir, Path.Combine("loose", relative));
-                    Directory.CreateDirectory(Path.GetDirectoryName(destination));
-                    File.Copy(source, destination, true);
-                    extracted++;
-                    bytes += ExtractionPathUtils.SafeFileLength(destination);
-                }
-                catch (Exception ex)
-                {
-                    errors++;
-                    SafeLog("WARN:" + source + ":" + ex.Message);
-                }
-                processed++;
-                UpdateNwjsProgress(processed, total, bytes);
-            }
-
-            foreach (string archive in archives)
-            {
-                ThrowIfLocalCopyCancelled();
-                try
-                {
-                    NwjsCopyStats stats = ExtractNwjsZipArchive(archive, outputDir);
-                    extracted += stats.Extracted;
-                    bytes += stats.Bytes;
-                    renamed += stats.Renamed;
-                    skipped += stats.Skipped;
-                }
-                catch (InvalidDataException ex)
-                {
-                    skipped++;
-                    SafeLog("NWJS package skipped: " + archive + ": " + ex.Message);
-                }
-                catch (Exception ex)
-                {
-                    errors++;
-                    SafeLog("WARN:" + archive + ":" + ex.Message);
-                }
-                processed++;
-                UpdateNwjsProgress(processed, total, bytes);
-            }
-
-            return new OperationResult("NWJS", outputDir, extracted, bytes, errors, renamed, skipped, DateTime.UtcNow - start);
-        }
-
-        private void UpdateNwjsProgress(int processed, int total, long bytes)
-        {
-            UpdateLocalProgress("NWJS", processed, total, bytes);
+            return RunRegisteredExtractor("nwjs", "NWJS", rootPath, outputDir);
         }
 
         private void UpdateLocalProgress(string operation, int processed, int total, long bytes)
@@ -735,11 +556,6 @@ namespace RpgmvpConverterWinForms
         {
             return localCopyCancellationRequested
                 || (localExtractionContext != null && localExtractionContext.IsCancellationRequested);
-        }
-
-        private NwjsCopyStats ExtractNwjsZipArchive(string archivePath, string outputDir)
-        {
-            return fileExporter.ExtractZipArchive(archivePath, outputDir, Path.Combine("archives", Path.GetFileNameWithoutExtension(archivePath)), null, null, true);
         }
 
         private async Task StartTyranoExtractionAsync()
@@ -891,81 +707,9 @@ namespace RpgmvpConverterWinForms
 
         private OperationResult RunUnrealExtraction(string rootPath, string outputDir, PythonUnrealPakExtractor extractor, string optionalKey)
         {
-            DateTime start = DateTime.UtcNow;
-            Directory.CreateDirectory(outputDir);
-            UnrealPakExtractionResult total = extractor.ExtractArchive(rootPath, outputDir, delegate(string line) { SafeLog(line); });
-            OperationResult result = new OperationResult("Unreal experimental", outputDir,
-                total.Extracted, total.Bytes, total.Errors, 0, total.Skipped,
-                DateTime.UtcNow - start);
-            if (!GameFileLocator.HasIoStoreArchives(rootPath)) return result;
-            OperationResult ioStore = RunIoStoreExtraction(rootPath, outputDir, optionalKey);
-            return new OperationResult("Unreal experimental", outputDir,
-                result.Extracted + ioStore.Extracted, result.Bytes + ioStore.Bytes,
-                result.Errors + ioStore.Errors, result.Renamed + ioStore.Renamed,
-                result.Skipped + ioStore.Skipped,
-                DateTime.UtcNow - start);
-        }
-
-        private OperationResult RunIoStoreExtraction(string rootPath, string outputDir, string optionalKey)
-        {
-            DateTime start = DateTime.UtcNow;
-            Directory.CreateDirectory(outputDir);
-            string scriptPath = PortableRuntime.CreateSessionFilePath("extract_iostore.py");
-            PythonScriptWriter.Write(scriptPath, "RpgmvpConverterWinForms.scripts.extract_iostore.py");
-
-            int extracted = 0;
-            long bytes = 0;
-            int errors = 0;
-            int renamed = 0;
-            int skipped = 0;
-
-            ProcessStartInfo psi = CreatePythonProcessInfo();
-            psi.Arguments = ExtractionPathUtils.QuoteArg(scriptPath);
-            psi.EnvironmentVariables["GAME_PATH"] = rootPath;
-            psi.EnvironmentVariables["OUTPUT_PATH"] = outputDir;
-            psi.EnvironmentVariables["OPTIONAL_KEY"] = optionalKey;
-
-            int exitCode = processRunner.Run(psi, delegate(string line)
-            {
-                if (line.StartsWith("TOTAL:", StringComparison.Ordinal))
-                {
-                    int total = PathAndFormatUtils.ParseInt(line, 1);
-                    BeginUi(delegate
-                    {
-                        progressBar.Maximum = Math.Max(total, 1);
-                        progressBar.Value = 0;
-                        statusLabel.Text = "Unreal IoStore: found " + total + " container(s)";
-                    });
-                }
-                else if (line.StartsWith("PROGRESS:", StringComparison.Ordinal))
-                {
-                    int processed = PathAndFormatUtils.ParseInt(line, 1);
-                    int total = PathAndFormatUtils.ParseInt(line, 2);
-                    long currentBytes = PathAndFormatUtils.ParseLong(line, 3);
-                    BeginUi(delegate
-                    {
-                        progressBar.Maximum = Math.Max(total, 1);
-                        progressBar.Value = Math.Min(processed, progressBar.Maximum);
-                        statusLabel.Text = "Unreal IoStore: " + processed + " / " + total;
-                        statsLabel.Text = "Containers: " + processed + " / " + total + " | Size: " + PathAndFormatUtils.FormatBytes(currentBytes);
-                    });
-                }
-                else if (line.StartsWith("RESULT:", StringComparison.Ordinal))
-                {
-                    extracted = PathAndFormatUtils.ParseInt(line, 1);
-                    bytes = PathAndFormatUtils.ParseLong(line, 2);
-                    errors = PathAndFormatUtils.ParseInt(line, 3);
-                    renamed = PathAndFormatUtils.ParseInt(line, 4);
-                    skipped = PathAndFormatUtils.ParseInt(line, 5);
-                }
-                else
-                {
-                    SafeLog(line);
-                }
-            });
-
-            if (exitCode != 0 && errors == 0) errors = 1;
-            return new OperationResult("Unreal IoStore", outputDir, extracted, bytes, errors, renamed, skipped, DateTime.UtcNow - start);
+            Dictionary<string, string> options = new Dictionary<string, string>();
+            options["key"] = optionalKey;
+            return RunRegisteredExtractor("unreal", "Unreal experimental", rootPath, outputDir, options);
         }
 
         private OperationResult RunHspExtraction(string inputPath, string outputDir)
