@@ -244,7 +244,7 @@ Extraction engines are plugged in through `IAssetExtractor` (`source/Extractors/
 2. Register the adapter in `AssetExtractorRegistry`; it is then resolved with `AssetExtractorRegistry.Find(id)` and run from the form through `RunRegisteredExtractor(...)`.
 3. Add the new `.cs` file to `GameAssetTool.csproj` (the project lists sources explicitly) and a test to `tests/ExtractionOrchestratorTests.cs`.
 
-Registered today: RPG Maker legacy, KiriKiri XP3, DataArc, GameMaker, Alice SACT, HSP DPM, TyranoScript, Android APK, Godot, Java and WOLF. Engines that run an embedded Python script (KiriKiri/GameMaker/SPITE/Godot/Unreal fallbacks) share `PythonScriptExtractor`. Unity, Ren'Py, NWJS and the Unreal PAK path are still driven directly by the main form.
+Registered today: RPG Maker legacy, KiriKiri XP3, DataArc, GameMaker, Alice SACT, HSP DPM, TyranoScript, Android APK, Godot, Java, WOLF, Unity, NWJS, Ren'Py and Unreal. Engines that run an embedded Python script (KiriKiri/GameMaker/SPITE/Godot fallbacks, Unity, Unreal IoStore) share `PythonScriptExtractor`, so the main form only orchestrates (start, cancel, progress, report).
 
 ## Tests
 
