@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Fix: the experimental tools build (UnityTextLab) failed because it was missing `BackgroundErrors.cs`; PR checks now build it too.
 - CI: merging a `version.txt` change into master creates the tag and publishes the release automatically (`auto-release.yml`, reusable `release-build.yml`).
 - Refactor: the main form is split into partial files (`Ui.*`, Extraction, Gallery); the results gallery is split into layout/indexer/thumbnail/preview/manifest classes.
 - Refactor: engines now plug in through `IAssetExtractor` / `AssetExtractorRegistry` (KiriKiri, DataArc, GameMaker, Alice SACT, HSP DPM, TyranoScript, Android APK, Godot); `ExtractionRequest` supports named options.
