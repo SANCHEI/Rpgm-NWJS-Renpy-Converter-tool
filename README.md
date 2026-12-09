@@ -269,6 +269,8 @@ bash tests/run_cs_tests.sh                       # portable C# suite (Roslyn + M
 python -m unittest discover -s tests -p "test_*.py"   # Python engine-script tests
 ```
 
+To compare a new build with the previous release on your own games, use `tests/real_games.py` (see `tests/real_games/README.md`).
+
 On Windows use `tests/run_cs_tests.ps1` and `tests/run_fixture_tests.ps1`. GitHub Actions runs the same checks on every pull request and push to master.
 
 ## Linux

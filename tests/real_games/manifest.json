@@ -1,0 +1,4 @@
+{
+  "_comment": "Freely redistributable games used by the real-games workflow. Each entry: name, url (zip), sha256 of the zip. Add entries only for games whose licence allows downloading them in CI.",
+  "games": []
+}

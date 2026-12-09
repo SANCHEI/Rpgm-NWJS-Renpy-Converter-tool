@@ -2,6 +2,7 @@
 
 ## Unreleased
 - New: command line mode `GameAssetTool.exe --cli extract|batch|detect|list` (headless `HeadlessExtraction` service shared by all extractors), batch processing of many games, JSON reports with a list of problem files.
+- Tests: `tests/real_games.py` compares a new build with a recorded baseline on a folder of real games through the CLI (`record` / `check`), plus a manual `Real Games` workflow driven by `tests/real_games/manifest.json`.
 - Fix: the experimental tools build (UnityTextLab) failed because it was missing `BackgroundErrors.cs`; PR checks now build it too.
 - CI: merging a `version.txt` change into master creates the tag and publishes the release automatically (`auto-release.yml`, reusable `release-build.yml`).
 - Refactor: the main form is split into partial files (`Ui.*`, Extraction, Gallery); the results gallery is split into layout/indexer/thumbnail/preview/manifest classes.
