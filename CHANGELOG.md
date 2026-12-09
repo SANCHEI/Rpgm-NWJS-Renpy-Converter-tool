@@ -1,17 +1,21 @@
 # Changelog
 
 ## Unreleased
-- Fix: the experimental tools build (UnityTextLab) failed because it was missing `BackgroundErrors.cs`; PR checks now build it too.
-- CI: merging a `version.txt` change into master creates the tag and publishes the release automatically (`auto-release.yml`, reusable `release-build.yml`).
-- Refactor: the main form is split into partial files (`Ui.*`, Extraction, Gallery); the results gallery is split into layout/indexer/thumbnail/preview/manifest classes.
-- Refactor: engines now plug in through `IAssetExtractor` / `AssetExtractorRegistry` (KiriKiri, DataArc, GameMaker, Alice SACT, HSP DPM, TyranoScript, Android APK, Godot); `ExtractionRequest` supports named options.
-- Python scripts share helpers through `gat_common.py`; duplicated C# utilities were consolidated.
-- Fixes: Godot relative paths, unpacked `package.nw`/`app.nw` detection, RPG Maker key validation reports an unverified state, best-effort failures are logged (`BackgroundErrors`) instead of swallowed.
-- Unity (with phase reporting), NWJS, Ren'Py and Unreal (PAK + IoStore) now run behind `IAssetExtractor`; the main form no longer contains engine-specific extraction code except the loose-resource collectors.
-- WOLF RPG extraction runs behind `IAssetExtractor`; Python-script engines share `PythonScriptExtractor` and a tested line-protocol reader; `CollectorResult.Plus` and `OperationResult.From` unify result handling. CI also runs the portable tests on Linux.
-- Java/JAR extraction now runs behind `IAssetExtractor` (option `mode`).
-- Release tooling: `source/scripts/prepare_release.py` (promote Unreleased, README badge, version stamp), tag/version check and GitHub release notes taken from CHANGELOG; a test guards that every source file is listed in `GameAssetTool.csproj`.
-- Portable C# test suite (162 tests) with `tests/run_cs_tests.sh`; added MIT `LICENSE`; removed scratch files, dead code and outdated itch checklists.
+
+## 2.6.0 - 2026-12-09
+
+### For users
+- Fix: Godot extraction wrote files to wrong relative paths in some projects.
+- Fix: unpacked `package.nw` / `app.nw` folders are now detected as NW.js games.
+- RPG Maker key check reports a clear "unverified" state instead of a false OK/failed result, and the reason is written to the log.
+- Failures of optional steps (diagnostics, key scans, runtime markers) are now shown in the log instead of being swallowed.
+- Fix: the experimental tools package (UnityTextLab) builds again.
+- Unity progress is reported as "Unity archives" / "Unity direct media"; the stage texts (scan, copy, extract) are unchanged.
+
+### Under the hood
+- The main form and results gallery are split into smaller files; every engine (KiriKiri, DataArc, GameMaker, Alice SACT, HSP, TyranoScript, Android APK, Godot, Java, WOLF, Unity, NW.js, Ren'Py, Unreal) now runs behind `IAssetExtractor`, with Python-script engines sharing one runner and a tested protocol reader.
+- Shared Python helpers live in `gat_common.py`; duplicated C# utilities were consolidated.
+- 162 portable C# tests (`tests/run_cs_tests.sh`, also run on Linux in CI), release tooling (`prepare_release.py`), automatic tag/release on a `version.txt` change, MIT `LICENSE`, dead code and outdated checklists removed.
 
 ## 2.5.9 - 2026-12-04
 - New Unreal IoStore engine path: `.utoc`/`.ucas` containers now extract per-package payloads (`.uasset`/`.ubulk`/`.uptnl`/`.upack`) with a `manifest.tsv` per container, honoring the directory index names, all compression method names (Store, Zlib, Gzip, Oodle, Zstd, LZ4, Brotli) and AES-256-ECB with a supplied or discovered key. TOC v10 (AES-CTR), partitioned containers and non-package chunks are reported and skipped.

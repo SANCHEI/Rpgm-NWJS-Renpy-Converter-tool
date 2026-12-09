@@ -43,7 +43,7 @@ namespace RpgmvpConverterWinForms
         public string ToReport()
         {
             return ExtractionReportBuilder.Build(
-                "2.5.9",
+                "2.6.0",
                 Engine,
                 OutputDir,
                 Extracted,
