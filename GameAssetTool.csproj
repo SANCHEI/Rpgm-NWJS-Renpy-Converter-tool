@@ -109,6 +109,9 @@
     <Compile Include="source\Extractors\LegacyRpgMakerExtractorAdapter.cs" />
     <Compile Include="source\Extractors\NativeEngineExtractors.cs" />
     <Compile Include="source\Extractors\PythonScriptExtractor.cs" />
+    <Compile Include="source\Application\Services\HeadlessExtraction.cs" />
+    <Compile Include="source\Application\Cli\HeadlessReport.cs" />
+    <Compile Include="source\Application\Cli\CliRunner.cs" />
     <Compile Include="source\Extractors\MediaTypeRegistry.cs" />
     <Compile Include="source\Extractors\SignatureAssetExtractor.cs" />
     <Compile Include="source\Extractors\SpakDatExtractor.cs" />
@@ -119,6 +122,7 @@
     <Compile Include="source\Extractors\AliceSactExtractor.cs" />
     <Compile Include="source\Extractors\RpgmCrypt.cs" />
     <Compile Include="source\Extractors\ZipPasswordRecovery.cs" />
+    <Compile Include="source\Extractors\ZipAesDecryptor.cs" />
     <Compile Include="source\Extractors\KirikiriXp3Extractor.cs" />
     <Compile Include="source\Extractors\ArcExtractor.cs" />
     <Compile Include="source\Extractors\GameMakerExtractor.cs" />

@@ -16,7 +16,7 @@ REFS=""
 for r in mscorlib System System.Core System.Drawing System.Windows.Forms System.IO.Compression System.IO.Compression.FileSystem System.Net.Http System.Security System.Xml System.Web.Extensions Microsoft.CSharp; do
   REFS="$REFS /r:$REFDIR/$r.dll"
 done
-TESTS="tests/TestAttributes.cs tests/TestRunner.cs tests/CryptoServiceTests.cs tests/DirectoryWalkerTests.cs tests/EngineDetectorTests.cs tests/ExtractionOrchestratorTests.cs tests/GalleryIndexerTests.cs tests/ZipPasswordRecoveryTests.cs"
+TESTS="tests/TestAttributes.cs tests/TestRunner.cs tests/CryptoServiceTests.cs tests/DirectoryWalkerTests.cs tests/EngineDetectorTests.cs tests/CliTests.cs tests/ExtractionOrchestratorTests.cs tests/GalleryIndexerTests.cs tests/ZipPasswordRecoveryTests.cs tests/ZipAesTests.cs"
 rm -f "$WORK/TestRunner.exe"
 # shellcheck disable=SC2086
 dotnet "$CSC" /nologo /noconfig /nostdlib /langversion:12 /warn:0 /out:"$WORK/TestRunner.exe" \

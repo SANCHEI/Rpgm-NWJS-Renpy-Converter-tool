@@ -5,6 +5,8 @@
 ## 2.6.0 - 2026-12-09
 
 ### For users
+- New: command line mode `GameAssetTool.exe --cli extract|batch|detect|list` with batch processing of many games and JSON reports that list problem files.
+- New: WinZip AES (AE-1/AE-2, 128/192/256 bit) encrypted ZIP entries are recovered with passwords found in the game folder, like ZipCrypto.
 - Fix: Godot extraction wrote files to wrong relative paths in some projects.
 - Fix: unpacked `package.nw` / `app.nw` folders are now detected as NW.js games.
 - RPG Maker key check reports a clear "unverified" state instead of a false OK/failed result, and the reason is written to the log.
@@ -15,7 +17,7 @@
 ### Under the hood
 - The main form and results gallery are split into smaller files; every engine (KiriKiri, DataArc, GameMaker, Alice SACT, HSP, TyranoScript, Android APK, Godot, Java, WOLF, Unity, NW.js, Ren'Py, Unreal) now runs behind `IAssetExtractor`, with Python-script engines sharing one runner and a tested protocol reader.
 - Shared Python helpers live in `gat_common.py`; duplicated C# utilities were consolidated.
-- 162 portable C# tests (`tests/run_cs_tests.sh`, also run on Linux in CI), release tooling (`prepare_release.py`), automatic tag/release on a `version.txt` change, MIT `LICENSE`, dead code and outdated checklists removed.
+- Real-game regression check (`tests/real_games.py`, manual `Real Games` workflow), Linux CI job, 179 portable C# tests (`tests/run_cs_tests.sh`, also run on Linux in CI), release tooling (`prepare_release.py`), automatic tag/release on a `version.txt` change, MIT `LICENSE`, dead code and outdated checklists removed.
 
 ## 2.5.9 - 2026-12-04
 - New Unreal IoStore engine path: `.utoc`/`.ucas` containers now extract per-package payloads (`.uasset`/`.ubulk`/`.uptnl`/`.upack`) with a `manifest.tsv` per container, honoring the directory index names, all compression method names (Store, Zlib, Gzip, Oodle, Zstd, LZ4, Brotli) and AES-256-ECB with a supplied or discovered key. TOC v10 (AES-CTR), partitioned containers and non-package chunks are reported and skipped.

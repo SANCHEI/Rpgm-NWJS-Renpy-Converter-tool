@@ -9,9 +9,15 @@ namespace RpgmvpConverterWinForms
         [DllImport("user32.dll")]
         private static extern bool SetProcessDPIAware();
 
+        [DllImport("kernel32.dll")]
+        private static extern bool AttachConsole(int processId);
+
         [STAThread]
-        private static void Main(string[] args)
+        private static int Main(string[] args)
         {
+            if (CliRunner.IsCliInvocation(args))
+                return RunCli(args);
+
             try { SetProcessDPIAware(); }
             catch { }
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
@@ -45,6 +51,34 @@ namespace RpgmvpConverterWinForms
                     "Game Asset Tool",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
+            }
+            finally
+            {
+                PortableRuntime.Cleanup();
+                ToolRuntime.Cleanup();
+            }
+            return 0;
+        }
+
+        private static int RunCli(string[] args)
+        {
+            // The exe is a WinExe: attach to the parent console so output shows in the terminal that started it.
+            try { AttachConsole(-1); }
+            catch (Exception) { }
+            System.IO.StreamWriter output = new System.IO.StreamWriter(Console.OpenStandardOutput(), new System.Text.UTF8Encoding(false)) { AutoFlush = true };
+            System.IO.StreamWriter error = new System.IO.StreamWriter(Console.OpenStandardError(), new System.Text.UTF8Encoding(false)) { AutoFlush = true };
+            bool cancelled = false;
+            Console.CancelKeyPress += delegate(object sender, ConsoleCancelEventArgs e) { cancelled = true; e.Cancel = true; };
+            BackgroundErrors.SetSink(delegate(string line) { error.WriteLine(line); });
+            try
+            {
+                return CliRunner.Run(args, output, error, delegate { return cancelled; });
+            }
+            catch (Exception ex)
+            {
+                ApplicationErrorLog.Write(ex);
+                error.WriteLine("Unexpected error: " + ex.Message);
+                return 1;
             }
             finally
             {
