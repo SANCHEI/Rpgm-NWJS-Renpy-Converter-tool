@@ -319,7 +319,7 @@ namespace RpgmvpConverterWinForms.Tests
         [TestMethod]
         public void Registry_ContainsEveryNativeEngineExtractor()
         {
-            string[] ids = { "electron-asar", "flash-swf", "spak-dat", "legacy-rpgmaker", "kirikiri-xp3", "data-arc", "gamemaker", "alice-sact", "hsp-dpm", "tyrano", "android-apk", "godot", "java" };
+            string[] ids = { "electron-asar", "flash-swf", "spak-dat", "legacy-rpgmaker", "kirikiri-xp3", "data-arc", "gamemaker", "alice-sact", "hsp-dpm", "tyrano", "android-apk", "godot", "java", "wolf" };
             foreach (string id in ids)
                 Assert.AreEqual(id, AssetExtractorRegistry.Find(id).Id);
         }
@@ -346,7 +346,7 @@ namespace RpgmvpConverterWinForms.Tests
             Directory.CreateDirectory(root);
             try
             {
-                foreach (string id in new[] { "kirikiri-xp3", "data-arc", "gamemaker", "alice-sact", "hsp-dpm", "tyrano", "android-apk", "godot", "java" })
+                foreach (string id in new[] { "kirikiri-xp3", "data-arc", "gamemaker", "alice-sact", "hsp-dpm", "tyrano", "android-apk", "godot", "java", "wolf" })
                 {
                     IAssetExtractor extractor = AssetExtractorRegistry.Find(id);
                     Assert.IsFalse(extractor.CanExtract(root));
@@ -392,6 +392,62 @@ namespace RpgmvpConverterWinForms.Tests
             {
                 Directory.Delete(root, true);
             }
+        }
+
+        [TestMethod]
+        public void WolfExtractor_LooseDataFiles_AreCopiedWithoutCli()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "GameAssetToolTests", "wolf-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path.Combine(root, "Data", "BasicData"));
+            try
+            {
+                File.WriteAllBytes(Path.Combine(root, "Data", "BasicData", "a.png"), new byte[] { 1, 2, 3 });
+                IAssetExtractor extractor = AssetExtractorRegistry.Find("wolf");
+                Assert.IsTrue(extractor.CanExtract(root));
+                string output = Path.Combine(root, "out");
+                CollectorResult result = extractor.Run(new ExtractionRequest(root, output));
+                Assert.AreEqual(1, result.Extracted);
+                Assert.AreEqual(0, result.Errors);
+                Assert.IsTrue(File.Exists(Path.Combine(output, "loose", "Data", "BasicData", "a.png")));
+            }
+            finally
+            {
+                Directory.Delete(root, true);
+            }
+        }
+
+        [TestMethod]
+        public void ScriptProtocolReader_ParsesProgressResultAndLog()
+        {
+            System.Collections.Generic.List<ExtractionProgressEvent> events = new System.Collections.Generic.List<ExtractionProgressEvent>();
+            System.Collections.Generic.List<string> logs = new System.Collections.Generic.List<string>();
+            ScriptProtocolReader reader = new ScriptProtocolReader("Godot", events.Add, logs.Add);
+            reader.Handle("TOTAL:3");
+            reader.Handle("PROGRESS:2:3:2048");
+            reader.Handle("hello");
+            Assert.IsFalse(reader.HasResult);
+            reader.Handle("RESULT:10:4096:1:2:3");
+            Assert.AreEqual(2, events.Count);
+            Assert.AreEqual(3, events[0].Total);
+            Assert.AreEqual(2, events[1].Processed);
+            Assert.AreEqual(1, logs.Count);
+            Assert.IsTrue(reader.HasResult);
+            Assert.AreEqual(10, reader.Extracted);
+            Assert.AreEqual(1, reader.Errors);
+            Assert.AreEqual(2, reader.Renamed);
+            Assert.AreEqual(3, reader.Skipped);
+        }
+
+        [TestMethod]
+        public void CollectorResult_PlusAndOperationResultFrom_KeepAllCounters()
+        {
+            CollectorResult sum = new CollectorResult(1, 10, 2, 3, 4).Plus(new CollectorResult(5, 50, 6, 7, 8));
+            OperationResult op = OperationResult.From("X", "out", sum, TimeSpan.FromSeconds(1));
+            Assert.AreEqual(6, op.Extracted);
+            Assert.AreEqual(60L, op.Bytes);
+            Assert.AreEqual(8, op.Renamed);
+            Assert.AreEqual(10, op.Skipped);
+            Assert.AreEqual(12, op.Errors);
         }
     }
 }

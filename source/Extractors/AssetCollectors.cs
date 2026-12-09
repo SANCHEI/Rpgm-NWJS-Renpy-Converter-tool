@@ -470,5 +470,12 @@ namespace RpgmvpConverterWinForms
         public int Skipped { get; private set; }
         /// <summary>Number of inputs that failed as a whole.</summary>
         public int Errors { get; private set; }
+
+        /// <summary>Sum of two results (counters add up).</summary>
+        public CollectorResult Plus(CollectorResult other)
+        {
+            if (other == null) return this;
+            return new CollectorResult(Extracted + other.Extracted, Bytes + other.Bytes, Renamed + other.Renamed, Skipped + other.Skipped, Errors + other.Errors);
+        }
     }
 }

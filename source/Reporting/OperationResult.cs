@@ -30,6 +30,11 @@ namespace RpgmvpConverterWinForms
         public int Skipped { get; private set; }
         public TimeSpan Duration { get; private set; }
 
+        public static OperationResult From(string engine, string outputDir, CollectorResult result, TimeSpan duration)
+        {
+            return new OperationResult(engine, outputDir, result.Extracted, result.Bytes, result.Errors, result.Renamed, result.Skipped, duration);
+        }
+
         public static OperationResult Failed(string engine, string outputDir, string message)
         {
             return new OperationResult(engine + " - " + message, outputDir, 0, 0, 1, 0, TimeSpan.Zero);

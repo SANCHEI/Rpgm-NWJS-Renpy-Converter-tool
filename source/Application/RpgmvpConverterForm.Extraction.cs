@@ -1067,8 +1067,9 @@ namespace RpgmvpConverterWinForms
         {
             DateTime start = DateTime.UtcNow;
             ExtractionRequest request = new ExtractionRequest(inputPath, outputDir, ThrowIfLocalCopyCancelled, OnExtractionProgress, SafeLog, options);
+            request.ProcessRunner = processRunner;
             CollectorResult result = AssetExtractorRegistry.Find(extractorId).Run(request);
-            return new OperationResult(engineName, outputDir, result.Extracted, result.Bytes, result.Errors, result.Renamed, result.Skipped, DateTime.UtcNow - start);
+            return OperationResult.From(engineName, outputDir, result, DateTime.UtcNow - start);
         }
 
         private OperationResult RunLegacyRpgMakerExtraction(string inputPath, string outputDir)
@@ -1177,68 +1178,7 @@ namespace RpgmvpConverterWinForms
 
         private OperationResult RunWolfExtraction(string rootPath, string outputDir)
         {
-            rootPath = GameFileLocator.InputDirectory(rootPath);
-            DateTime start = DateTime.UtcNow;
-            Directory.CreateDirectory(outputDir);
-            List<string> looseFiles = GameFileLocator.GetWolfLooseFiles(rootPath, outputDir);
-            List<string> archives = GameFileLocator.FindWolfArchiveFiles(rootPath);
-            NwjsCopyStats loose = fileExporter.CopyLooseFiles(rootPath, looseFiles, outputDir, "loose");
-            int extracted = loose.Extracted;
-            long bytes = loose.Bytes;
-            int errors = 0;
-            int renamed = loose.Renamed;
-            int skipped = loose.Skipped;
-
-            if (archives.Count > 0)
-            {
-                string staging = ToolRuntime.CreateSessionDirectory("wolf-run-" + Guid.NewGuid().ToString("N"));
-                try
-                {
-                    List<string> stagedArchives = WolfStaging.StageWolfFiles(rootPath, archives, staging);
-                    string cliPath = ToolRuntime.EnsureWolfCliExtracted();
-                    string gameExe = WolfStaging.FindWolfGameExecutable(staging);
-                    ProcessStartInfo psi = new ProcessStartInfo
-                    {
-                        FileName = cliPath,
-                        WorkingDirectory = staging,
-                        Arguments = !string.IsNullOrWhiteSpace(gameExe)
-                            ? ExtractionPathUtils.QuoteArg(gameExe)
-                            : string.Join(" ", stagedArchives.Select(ExtractionPathUtils.QuoteArg)),
-                        UseShellExecute = false,
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true,
-                        CreateNoWindow = true,
-                        StandardOutputEncoding = Encoding.UTF8,
-                        StandardErrorEncoding = Encoding.UTF8
-                    };
-                    int exitCode = processRunner.Run(psi, delegate(string line) { SafeLog(line); });
-                    if (exitCode != 0) errors++;
-
-                    foreach (string stagedArchive in stagedArchives)
-                    {
-                        string unpacked = Path.Combine(Path.GetDirectoryName(stagedArchive), Path.GetFileNameWithoutExtension(stagedArchive));
-                        if (!Directory.Exists(unpacked))
-                        {
-                            skipped++;
-                            continue;
-                        }
-
-                        string relative = Path.ChangeExtension(ExtractionPathUtils.MakeRelativePath(staging, stagedArchive), null);
-                        NwjsCopyStats copied = fileExporter.CopyLooseFiles(unpacked, GameFileLocator.EnumerateFilesSafe(unpacked, "*.*").ToList(), outputDir, Path.Combine("archives", relative));
-                        extracted += copied.Extracted;
-                        bytes += copied.Bytes;
-                        renamed += copied.Renamed;
-                        skipped += copied.Skipped;
-                    }
-                }
-                finally
-                {
-                    ToolRuntime.DeleteSessionDirectory(staging);
-                }
-            }
-
-            WolfStaging.WriteWolfDiagnostics(rootPath, outputDir, archives, looseFiles, errors, skipped);
-            return new OperationResult("WOLF RPG", outputDir, extracted, bytes, errors, renamed, skipped, DateTime.UtcNow - start);
+            return RunRegisteredExtractor("wolf", "WOLF RPG", rootPath, outputDir);
         }
 
         private async Task StartGodotExtractionAsync()
@@ -1333,63 +1273,12 @@ namespace RpgmvpConverterWinForms
         private OperationResult RunPortableScriptExtraction(string rootPath, string outputDir, string engineName, string scriptFile, string resourceName, string optionalKey)
         {
             DateTime start = DateTime.UtcNow;
-            Directory.CreateDirectory(outputDir);
-            string scriptPath = PortableRuntime.CreateSessionFilePath(scriptFile);
-            PythonScriptWriter.Write(scriptPath, resourceName);
-
-            int extracted = 0;
-            long bytes = 0;
-            int errors = 0;
-            int renamed = 0;
-            int skipped = 0;
-
-            ProcessStartInfo psi = CreatePythonProcessInfo();
-            psi.Arguments = ExtractionPathUtils.QuoteArg(scriptPath);
-            psi.EnvironmentVariables["GAME_PATH"] = rootPath;
-            psi.EnvironmentVariables["OUTPUT_PATH"] = outputDir;
-            psi.EnvironmentVariables["OPTIONAL_KEY"] = optionalKey;
-
-            int exitCode = processRunner.Run(psi, delegate(string line)
-            {
-                if (line.StartsWith("TOTAL:", StringComparison.Ordinal))
-                {
-                    int total = PathAndFormatUtils.ParseInt(line, 1);
-                    BeginUi(delegate
-                    {
-                        progressBar.Maximum = Math.Max(total, 1);
-                        progressBar.Value = 0;
-                        statusLabel.Text = engineName + ": found " + total + " archive(s)";
-                    });
-                }
-                else if (line.StartsWith("PROGRESS:", StringComparison.Ordinal))
-                {
-                    int processed = PathAndFormatUtils.ParseInt(line, 1);
-                    int total = PathAndFormatUtils.ParseInt(line, 2);
-                    long currentBytes = PathAndFormatUtils.ParseLong(line, 3);
-                    BeginUi(delegate
-                    {
-                        progressBar.Maximum = Math.Max(total, 1);
-                        progressBar.Value = Math.Min(processed, progressBar.Maximum);
-                        statusLabel.Text = engineName + ": " + processed + " / " + total;
-                        statsLabel.Text = "Archives: " + processed + " / " + total + " | Size: " + PathAndFormatUtils.FormatBytes(currentBytes);
-                    });
-                }
-                else if (line.StartsWith("RESULT:", StringComparison.Ordinal))
-                {
-                    extracted = PathAndFormatUtils.ParseInt(line, 1);
-                    bytes = PathAndFormatUtils.ParseLong(line, 2);
-                    errors = PathAndFormatUtils.ParseInt(line, 3);
-                    renamed = PathAndFormatUtils.ParseInt(line, 4);
-                    skipped = PathAndFormatUtils.ParseInt(line, 5);
-                }
-                else
-                {
-                    SafeLog(line);
-                }
-            });
-
-            if (exitCode != 0 && errors == 0) errors = 1;
-            return new OperationResult(engineName, outputDir, extracted, bytes, errors, renamed, skipped, DateTime.UtcNow - start);
+            Dictionary<string, string> options = new Dictionary<string, string>();
+            options["key"] = optionalKey;
+            ExtractionRequest request = new ExtractionRequest(rootPath, outputDir, ThrowIfLocalCopyCancelled, OnExtractionProgress, SafeLog, options);
+            request.ProcessRunner = processRunner;
+            CollectorResult result = new PythonScriptExtractor(engineName, scriptFile, resourceName).Run(request);
+            return OperationResult.From(engineName, outputDir, result, DateTime.UtcNow - start);
         }
 
         private void TogglePause()

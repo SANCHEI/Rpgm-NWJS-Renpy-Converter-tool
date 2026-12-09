@@ -102,3 +102,23 @@ jobs:
         run: |
           python tests/test_project_files.py
           if ($LASTEXITCODE -ne 0) { throw "GameAssetTool.csproj is out of sync with source files." }
+
+  linux-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Mono reference assemblies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mono-devel
+
+      - name: Run portable C# unit tests
+        run: bash tests/run_cs_tests.sh
+
+      - name: Run repository checks
+        run: |
+          python3 tests/test_release_tools.py
+          python3 tests/test_project_files.py
+          python3 tests/check_shared_helpers.py
