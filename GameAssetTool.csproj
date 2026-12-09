@@ -108,6 +108,7 @@
     <Compile Include="source\Extractors\LegacyRpgMakerExtractor.cs" />
     <Compile Include="source\Extractors\LegacyRpgMakerExtractorAdapter.cs" />
     <Compile Include="source\Extractors\NativeEngineExtractors.cs" />
+    <Compile Include="source\Extractors\PythonScriptExtractor.cs" />
     <Compile Include="source\Extractors\MediaTypeRegistry.cs" />
     <Compile Include="source\Extractors\SignatureAssetExtractor.cs" />
     <Compile Include="source\Extractors\SpakDatExtractor.cs" />

@@ -1273,63 +1273,12 @@ namespace RpgmvpConverterWinForms
         private OperationResult RunPortableScriptExtraction(string rootPath, string outputDir, string engineName, string scriptFile, string resourceName, string optionalKey)
         {
             DateTime start = DateTime.UtcNow;
-            Directory.CreateDirectory(outputDir);
-            string scriptPath = PortableRuntime.CreateSessionFilePath(scriptFile);
-            PythonScriptWriter.Write(scriptPath, resourceName);
-
-            int extracted = 0;
-            long bytes = 0;
-            int errors = 0;
-            int renamed = 0;
-            int skipped = 0;
-
-            ProcessStartInfo psi = CreatePythonProcessInfo();
-            psi.Arguments = ExtractionPathUtils.QuoteArg(scriptPath);
-            psi.EnvironmentVariables["GAME_PATH"] = rootPath;
-            psi.EnvironmentVariables["OUTPUT_PATH"] = outputDir;
-            psi.EnvironmentVariables["OPTIONAL_KEY"] = optionalKey;
-
-            int exitCode = processRunner.Run(psi, delegate(string line)
-            {
-                if (line.StartsWith("TOTAL:", StringComparison.Ordinal))
-                {
-                    int total = PathAndFormatUtils.ParseInt(line, 1);
-                    BeginUi(delegate
-                    {
-                        progressBar.Maximum = Math.Max(total, 1);
-                        progressBar.Value = 0;
-                        statusLabel.Text = engineName + ": found " + total + " archive(s)";
-                    });
-                }
-                else if (line.StartsWith("PROGRESS:", StringComparison.Ordinal))
-                {
-                    int processed = PathAndFormatUtils.ParseInt(line, 1);
-                    int total = PathAndFormatUtils.ParseInt(line, 2);
-                    long currentBytes = PathAndFormatUtils.ParseLong(line, 3);
-                    BeginUi(delegate
-                    {
-                        progressBar.Maximum = Math.Max(total, 1);
-                        progressBar.Value = Math.Min(processed, progressBar.Maximum);
-                        statusLabel.Text = engineName + ": " + processed + " / " + total;
-                        statsLabel.Text = "Archives: " + processed + " / " + total + " | Size: " + PathAndFormatUtils.FormatBytes(currentBytes);
-                    });
-                }
-                else if (line.StartsWith("RESULT:", StringComparison.Ordinal))
-                {
-                    extracted = PathAndFormatUtils.ParseInt(line, 1);
-                    bytes = PathAndFormatUtils.ParseLong(line, 2);
-                    errors = PathAndFormatUtils.ParseInt(line, 3);
-                    renamed = PathAndFormatUtils.ParseInt(line, 4);
-                    skipped = PathAndFormatUtils.ParseInt(line, 5);
-                }
-                else
-                {
-                    SafeLog(line);
-                }
-            });
-
-            if (exitCode != 0 && errors == 0) errors = 1;
-            return new OperationResult(engineName, outputDir, extracted, bytes, errors, renamed, skipped, DateTime.UtcNow - start);
+            Dictionary<string, string> options = new Dictionary<string, string>();
+            options["key"] = optionalKey;
+            ExtractionRequest request = new ExtractionRequest(rootPath, outputDir, ThrowIfLocalCopyCancelled, OnExtractionProgress, SafeLog, options);
+            request.ProcessRunner = processRunner;
+            CollectorResult result = new PythonScriptExtractor(engineName, scriptFile, resourceName).Run(request);
+            return new OperationResult(engineName, outputDir, result.Extracted, result.Bytes, result.Errors, result.Renamed, result.Skipped, DateTime.UtcNow - start);
         }
 
         private void TogglePause()

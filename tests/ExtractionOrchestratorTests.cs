@@ -415,5 +415,27 @@ namespace RpgmvpConverterWinForms.Tests
                 Directory.Delete(root, true);
             }
         }
+
+        [TestMethod]
+        public void ScriptProtocolReader_ParsesProgressResultAndLog()
+        {
+            System.Collections.Generic.List<ExtractionProgressEvent> events = new System.Collections.Generic.List<ExtractionProgressEvent>();
+            System.Collections.Generic.List<string> logs = new System.Collections.Generic.List<string>();
+            ScriptProtocolReader reader = new ScriptProtocolReader("Godot", events.Add, logs.Add);
+            reader.Handle("TOTAL:3");
+            reader.Handle("PROGRESS:2:3:2048");
+            reader.Handle("hello");
+            Assert.IsFalse(reader.HasResult);
+            reader.Handle("RESULT:10:4096:1:2:3");
+            Assert.AreEqual(2, events.Count);
+            Assert.AreEqual(3, events[0].Total);
+            Assert.AreEqual(2, events[1].Processed);
+            Assert.AreEqual(1, logs.Count);
+            Assert.IsTrue(reader.HasResult);
+            Assert.AreEqual(10, reader.Extracted);
+            Assert.AreEqual(1, reader.Errors);
+            Assert.AreEqual(2, reader.Renamed);
+            Assert.AreEqual(3, reader.Skipped);
+        }
     }
 }
