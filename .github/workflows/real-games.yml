@@ -1,0 +1,47 @@
+name: Real Games
+
+# Manual regression check on real games (see tests/real_games/README.md).
+on:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Build Lite executable
+        shell: powershell
+        run: .\build_lite.bat
+
+      - name: Fetch games
+        shell: powershell
+        run: python tests/real_games/fetch_games.py games
+
+      - name: Run check
+        shell: powershell
+        run: |
+          $exe = Get-Item bin\GameAssetTool-Lite.exe -ErrorAction SilentlyContinue
+          if (-not $exe) { throw 'Lite executable not found.' }
+          $games = Get-ChildItem games -Directory
+          if (-not $games) { Write-Host 'manifest.json has no games; nothing to check.'; exit 0 }
+          if (Test-Path tests/real_games/baseline.json) {
+            python tests/real_games.py check --exe $exe.FullName --games games --baseline tests/real_games/baseline.json
+            if ($LASTEXITCODE -ne 0) { throw 'Real-game regressions found.' }
+          } else {
+            python tests/real_games.py record --exe $exe.FullName --games games --baseline baseline.json
+          }
+
+      - name: Upload baseline
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: real-games-baseline
+          path: baseline.json
+          if-no-files-found: ignore

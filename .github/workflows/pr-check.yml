@@ -101,6 +101,12 @@ jobs:
           python tests/test_release_tools.py
           if ($LASTEXITCODE -ne 0) { throw "Release tooling tests failed." }
 
+      - name: Real-game helper tests
+        shell: pwsh
+        run: |
+          python tests/test_real_games.py
+          if ($LASTEXITCODE -ne 0) { throw "Real-game helper tests failed." }
+
       - name: Check project file list
         shell: pwsh
         run: |

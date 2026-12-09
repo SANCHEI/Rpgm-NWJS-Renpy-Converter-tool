@@ -222,6 +222,22 @@ release/GameAssetTool-v2.5.9.exe
 
 The release contains one supported executable. Users do not need any neighboring files.
 
+## Command Line
+
+The same extractors run without the window (the exe attaches to the console that started it):
+
+```
+GameAssetTool.exe --cli extract <input> [-o <dir>] [--engine <id>] [--key <hex>] [--json <file>]
+GameAssetTool.exe --cli batch <folder|list.txt> [-o <dir>] [--engine <id>] [--key <hex>] [--json <file>]
+GameAssetTool.exe --cli detect <input>
+GameAssetTool.exe --cli list
+```
+
+- `<input>` is a game folder, executable or archive; the engine is detected automatically unless `--engine` is given (`list` prints the ids, including `rpgmaker-mvmz` for MV/MZ images, whose key is read from `System.json` or passed with `--key`).
+- `batch` treats every subfolder (and `.apk`) of a folder, or every line of a text file, as one game and writes `<dir>/<game name>`.
+- Every run prints a summary with the list of problem lines (warnings, skipped or failed files) and writes `cli_report.json` into the output folder; `--json` also writes one combined report for the whole batch.
+- Exit codes: `0` ok, `1` finished with errors, `2` usage, `3` input or engine problem, `130` cancelled (Ctrl+C).
+
 ## Project Layout
 
 - `source/Application/`: WinForms UI (the main form is split into partial files: `RpgmvpConverterForm.*.cs`, `Ui.*.cs`), engine detection, controllers, services and gallery controls (`Controls/`).
@@ -252,6 +268,8 @@ Registered today: RPG Maker legacy, KiriKiri XP3, DataArc, GameMaker, Alice SACT
 bash tests/run_cs_tests.sh                       # portable C# suite (Roslyn + Mono reference assemblies; works on Linux)
 python -m unittest discover -s tests -p "test_*.py"   # Python engine-script tests
 ```
+
+To compare a new build with the previous release on your own games, use `tests/real_games.py` (see `tests/real_games/README.md`).
 
 On Windows use `tests/run_cs_tests.ps1` and `tests/run_fixture_tests.ps1`. GitHub Actions runs the same checks on every pull request and push to master.
 
