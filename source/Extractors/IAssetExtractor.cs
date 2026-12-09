@@ -44,7 +44,7 @@ namespace RpgmvpConverterWinForms
             new HspDpmExtractorAdapter(),
             new TyranoExtractorAdapter(),
             new AndroidApkExtractorAdapter(),
-            new GodotExtractorAdapter(), new JavaExtractorAdapter(), new WolfExtractorAdapter()
+            new GodotExtractorAdapter(), new JavaExtractorAdapter(), new WolfExtractorAdapter(), new UnityExtractor()
         };
 
         public static IEnumerable<IAssetExtractor> All

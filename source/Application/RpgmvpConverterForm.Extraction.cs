@@ -494,102 +494,38 @@ namespace RpgmvpConverterWinForms
 
         private OperationResult RunUnityExtraction(string rootPath, string outputDir, UnityExtractionConfig config)
         {
+            Dictionary<string, string> options = new Dictionary<string, string>();
+            options["mode"] = config.Mode;
+            options["bundles"] = config.IncludeBundles ? "1" : "0";
             DateTime start = DateTime.UtcNow;
-            Directory.CreateDirectory(outputDir);
-            string scriptPath = PortableRuntime.CreateSessionFilePath("extract_unity.py");
-            PythonScriptWriter.Write(scriptPath, "RpgmvpConverterWinForms.scripts.extract_unity.py");
+            ExtractionRequest request = new ExtractionRequest(rootPath, outputDir, ThrowIfLocalCopyCancelled, OnExtractionProgress, SafeLog, options);
+            request.ProcessRunner = processRunner;
+            request.PhaseChanged = OnUnityPhase;
+            CollectorResult result = AssetExtractorRegistry.Find("unity").Run(request);
+            return OperationResult.From("Unity", outputDir, result, DateTime.UtcNow - start);
+        }
 
-            int extracted = 0;
-            long bytes = 0;
-            int errors = 0;
-            int renamed = 0;
-            int skipped = 0;
-            string unityPhase = "scan";
-
-            ProcessStartInfo psi = CreatePythonProcessInfo();
-            psi.Arguments = ExtractionPathUtils.QuoteArg(scriptPath);
-            config.ApplyTo(psi, rootPath, outputDir);
-
-            int exitCode = processRunner.Run(psi, delegate(string line)
+        private void OnUnityPhase(string phase)
+        {
+            BeginUi(delegate
             {
-                if (line.StartsWith("TOTAL:", StringComparison.Ordinal))
+                progressBar.Value = 0;
+                if (phase == "scan")
                 {
-                    int total = PathAndFormatUtils.ParseInt(line, 1);
-                    BeginUi(delegate
-                    {
-                        progressBar.Maximum = Math.Max(total, 1);
-                        progressBar.Value = 0;
-                        statusLabel.Text = T("Unity: scan complete", "Unity: проверка завершена");
-                        statsLabel.Text = T("Archives found: ", "Архивов найдено: ") + total;
-                    });
+                    statusLabel.Text = T("Unity: scanning files", "Unity: поиск файлов");
+                    statsLabel.Text = T("Looking for .assets, .bundle, .unity3d and direct media files...", "Поиск .assets, .bundle, .unity3d и открытых медиа...");
                 }
-                else if (line.StartsWith("PHASE:", StringComparison.Ordinal))
+                else if (phase == "direct")
                 {
-                    unityPhase = line.Substring("PHASE:".Length).Trim();
-                    BeginUi(delegate
-                    {
-                        if (unityPhase == "scan")
-                        {
-                            progressBar.Value = 0;
-                            statusLabel.Text = T("Unity: scanning files", "Unity: поиск файлов");
-                            statsLabel.Text = T("Looking for .assets, .bundle, .unity3d and direct media files...", "Поиск .assets, .bundle, .unity3d и открытых медиа...");
-                        }
-                        else if (unityPhase == "direct")
-                        {
-                            progressBar.Value = 0;
-                            statusLabel.Text = T("Unity: copying direct media", "Unity: копирование открытых медиа");
-                            statsLabel.Text = T("Copying files already present outside Unity archives...", "Копирование файлов, которые уже лежат вне Unity-архивов...");
-                        }
-                        else if (unityPhase == "archives")
-                        {
-                            progressBar.Value = 0;
-                            statusLabel.Text = T("Unity: extracting archives", "Unity: извлечение архивов");
-                            statsLabel.Text = T("Exporting textures/videos from Unity archives...", "Экспорт текстур/видео из Unity-архивов...");
-                        }
-                    });
+                    statusLabel.Text = T("Unity: copying direct media", "Unity: копирование открытых медиа");
+                    statsLabel.Text = T("Copying files already present outside Unity archives...", "Копирование файлов, которые уже лежат вне Unity-архивов...");
                 }
-                else if (line.StartsWith("DIRECT_PROGRESS:", StringComparison.Ordinal))
+                else if (phase == "archives")
                 {
-                    int processed = PathAndFormatUtils.ParseInt(line, 1);
-                    int total = PathAndFormatUtils.ParseInt(line, 2);
-                    long currentBytes = PathAndFormatUtils.ParseLong(line, 3);
-                    BeginUi(delegate
-                    {
-                        progressBar.Maximum = Math.Max(total, 1);
-                        progressBar.Value = Math.Min(processed, progressBar.Maximum);
-                        statusLabel.Text = T("Unity direct media: ", "Unity открытые медиа: ") + processed + " / " + total;
-                        statsLabel.Text = T("Copied direct files: ", "Скопировано открытых файлов: ") + processed + " / " + total + T(" | Size: ", " | Размер: ") + PathAndFormatUtils.FormatBytes(currentBytes);
-                    });
-                }
-                else if (line.StartsWith("PROGRESS:", StringComparison.Ordinal))
-                {
-                    int processed = PathAndFormatUtils.ParseInt(line, 1);
-                    int total = PathAndFormatUtils.ParseInt(line, 2);
-                    long currentBytes = PathAndFormatUtils.ParseLong(line, 3);
-                    BeginUi(delegate
-                    {
-                        progressBar.Maximum = Math.Max(total, 1);
-                        progressBar.Value = Math.Min(processed, progressBar.Maximum);
-                        statusLabel.Text = T("Unity archives: ", "Unity архивы: ") + processed + " / " + total;
-                        statsLabel.Text = T("Archives: ", "Архивы: ") + processed + " / " + total + T(" | Extracted size: ", " | Извлечено: ") + PathAndFormatUtils.FormatBytes(currentBytes);
-                    });
-                }
-                else if (line.StartsWith("RESULT:", StringComparison.Ordinal))
-                {
-                    extracted = PathAndFormatUtils.ParseInt(line, 1);
-                    bytes = PathAndFormatUtils.ParseLong(line, 2);
-                    errors = PathAndFormatUtils.ParseInt(line, 3);
-                    renamed = PathAndFormatUtils.ParseInt(line, 4);
-                    skipped = PathAndFormatUtils.ParseInt(line, 5);
-                }
-                else
-                {
-                    SafeLog(line);
+                    statusLabel.Text = T("Unity: extracting archives", "Unity: извлечение архивов");
+                    statsLabel.Text = T("Exporting textures/videos from Unity archives...", "Экспорт текстур/видео из Unity-архивов...");
                 }
             });
-
-            if (exitCode != 0 && errors == 0) errors = 1;
-            return new OperationResult("Unity", outputDir, extracted, bytes, errors, renamed, skipped, DateTime.UtcNow - start);
         }
 
         private async Task StartNwjsExtractionAsync()
