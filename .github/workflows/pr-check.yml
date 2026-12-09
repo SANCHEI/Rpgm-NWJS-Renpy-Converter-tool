@@ -43,6 +43,10 @@ jobs:
           }
           Write-Host ('Lite exe OK: {0:N1} MB' -f ($exe.Length / 1MB))
 
+      - name: Build experimental tools (shared sources must compile there too)
+        shell: powershell
+        run: .\build_unity_text_lab.ps1
+
       - name: Run native extractor fixture tests
         shell: powershell
         run: .\tests\run_fixture_tests.ps1

@@ -30,6 +30,9 @@
   <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
+    <Compile Include="..\..\Application\Services\BackgroundErrors.cs">
+      <Link>Runtime\BackgroundErrors.cs</Link>
+    </Compile>
     <Compile Include="..\..\Runtime\EmbeddedScripts.cs">
       <Link>Runtime\EmbeddedScripts.cs</Link>
     </Compile>
