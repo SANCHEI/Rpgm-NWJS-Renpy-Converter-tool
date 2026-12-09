@@ -2,6 +2,7 @@
 
 ## Unreleased
 - New: command line mode `GameAssetTool.exe --cli extract|batch|detect|list` (headless `HeadlessExtraction` service shared by all extractors), batch processing of many games, JSON reports with a list of problem files.
+- New: WinZip AES (AE-1/AE-2, 128/192/256 bit) encrypted ZIP entries are recovered with passwords found in the game folder, like ZipCrypto (verified against archives written by pyzipper).
 - Tests: `tests/real_games.py` compares a new build with a recorded baseline on a folder of real games through the CLI (`record` / `check`), plus a manual `Real Games` workflow driven by `tests/real_games/manifest.json`.
 - Fix: the experimental tools build (UnityTextLab) failed because it was missing `BackgroundErrors.cs`; PR checks now build it too.
 - CI: merging a `version.txt` change into master creates the tag and publishes the release automatically (`auto-release.yml`, reusable `release-build.yml`).
@@ -13,7 +14,7 @@
 - WOLF RPG extraction runs behind `IAssetExtractor`; Python-script engines share `PythonScriptExtractor` and a tested line-protocol reader; `CollectorResult.Plus` and `OperationResult.From` unify result handling. CI also runs the portable tests on Linux.
 - Java/JAR extraction now runs behind `IAssetExtractor` (option `mode`).
 - Release tooling: `source/scripts/prepare_release.py` (promote Unreleased, README badge, version stamp), tag/version check and GitHub release notes taken from CHANGELOG; a test guards that every source file is listed in `GameAssetTool.csproj`.
-- Portable C# test suite (173 tests) with `tests/run_cs_tests.sh`; added MIT `LICENSE`; removed scratch files, dead code and outdated itch checklists.
+- Portable C# test suite (179 tests) with `tests/run_cs_tests.sh`; added MIT `LICENSE`; removed scratch files, dead code and outdated itch checklists.
 
 ## 2.5.9 - 2026-12-04
 - New Unreal IoStore engine path: `.utoc`/`.ucas` containers now extract per-package payloads (`.uasset`/`.ubulk`/`.uptnl`/`.upack`) with a `manifest.tsv` per container, honoring the directory index names, all compression method names (Store, Zlib, Gzip, Oodle, Zstd, LZ4, Brotli) and AES-256-ECB with a supplied or discovered key. TOC v10 (AES-CTR), partitioned containers and non-package chunks are reported and skipped.
