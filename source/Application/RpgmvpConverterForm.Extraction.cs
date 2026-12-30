@@ -454,12 +454,8 @@ namespace RpgmvpConverterWinForms
             Dictionary<string, string> options = new Dictionary<string, string>();
             options["mode"] = config.Mode;
             options["bundles"] = config.IncludeBundles ? "1" : "0";
-            DateTime start = DateTime.UtcNow;
-            ExtractionRequest request = new ExtractionRequest(rootPath, outputDir, ThrowIfLocalCopyCancelled, OnExtractionProgress, SafeLog, options);
-            request.ProcessRunner = processRunner;
-            request.PhaseChanged = OnUnityPhase;
-            CollectorResult result = AssetExtractorRegistry.Find("unity").Run(request);
-            return OperationResult.From("Unity", outputDir, result, DateTime.UtcNow - start);
+            return HeadlessExtraction.ExecuteTimed("unity", "Unity", rootPath, outputDir, options,
+                ThrowIfLocalCopyCancelled, OnExtractionProgress, SafeLog, OnUnityPhase, processRunner);
         }
 
         private void OnUnityPhase(string phase)
@@ -809,11 +805,8 @@ namespace RpgmvpConverterWinForms
 
         private OperationResult RunRegisteredExtractor(string extractorId, string engineName, string inputPath, string outputDir, IDictionary<string, string> options)
         {
-            DateTime start = DateTime.UtcNow;
-            ExtractionRequest request = new ExtractionRequest(inputPath, outputDir, ThrowIfLocalCopyCancelled, OnExtractionProgress, SafeLog, options);
-            request.ProcessRunner = processRunner;
-            CollectorResult result = AssetExtractorRegistry.Find(extractorId).Run(request);
-            return OperationResult.From(engineName, outputDir, result, DateTime.UtcNow - start);
+            return HeadlessExtraction.ExecuteTimed(extractorId, engineName, inputPath, outputDir, options,
+                ThrowIfLocalCopyCancelled, OnExtractionProgress, SafeLog, null, processRunner);
         }
 
         private OperationResult RunLegacyRpgMakerExtraction(string inputPath, string outputDir)
@@ -1016,13 +1009,10 @@ namespace RpgmvpConverterWinForms
 
         private OperationResult RunPortableScriptExtraction(string rootPath, string outputDir, string engineName, string scriptFile, string resourceName, string optionalKey)
         {
-            DateTime start = DateTime.UtcNow;
             Dictionary<string, string> options = new Dictionary<string, string>();
             options["key"] = optionalKey;
-            ExtractionRequest request = new ExtractionRequest(rootPath, outputDir, ThrowIfLocalCopyCancelled, OnExtractionProgress, SafeLog, options);
-            request.ProcessRunner = processRunner;
-            CollectorResult result = new PythonScriptExtractor(engineName, scriptFile, resourceName).Run(request);
-            return OperationResult.From(engineName, outputDir, result, DateTime.UtcNow - start);
+            return HeadlessExtraction.ExecuteTimed(new PythonScriptExtractor(engineName, scriptFile, resourceName), engineName, rootPath, outputDir, options,
+                ThrowIfLocalCopyCancelled, OnExtractionProgress, SafeLog, null, processRunner);
         }
 
         private void TogglePause()

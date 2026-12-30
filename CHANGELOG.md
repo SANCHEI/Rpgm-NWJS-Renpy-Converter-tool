@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Under the hood: the main window and the command line now start extractors through the same `HeadlessExtraction.Execute` core (one place for cancellation, progress, phases and the process runner).
+- Fix (release automation): the publish step no longer aborts on `gh release view` writing "release not found" to stderr; `Build Windows Release` can be started by hand for an existing tag.
+
 ## 2.6.0 - 2026-12-09
 
 ### For users
