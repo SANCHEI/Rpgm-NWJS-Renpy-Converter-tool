@@ -127,21 +127,16 @@ namespace RpgmvpConverterWinForms
                     return run;
                 }
 
-                IAssetExtractor extractor = AssetExtractorRegistry.Find(extractorId);
-                if (extractor == null)
-                {
-                    run.Error = "Unknown engine id: " + extractorId;
-                    return run;
-                }
-
-                ExtractionRequest request = new ExtractionRequest(
+                run.Result = Execute(
+                    extractorId,
                     input,
                     run.Output,
+                    BuildOptions(extractorId, options),
                     delegate { if (cancelled()) throw new OperationCanceledException(); },
-                    progress == null ? (Action<ExtractionProgressEvent>)null : progress,
+                    progress,
                     sink,
-                    BuildOptions(extractorId, options));
-                run.Result = extractor.Run(request);
+                    null,
+                    null);
             }
             catch (OperationCanceledException)
             {
@@ -157,6 +152,75 @@ namespace RpgmvpConverterWinForms
                 run.Duration = clock.Elapsed;
             }
             return run;
+        }
+
+        /// <summary>
+        /// The one place that turns "extractor id + input + output" into a run: it builds the request, wires
+        /// cancellation, progress, log, phases and the process runner, and times the call. The main window and the
+        /// command line both go through here, so they behave the same.
+        /// </summary>
+        public static CollectorResult Execute(
+            string extractorId,
+            string input,
+            string outputDir,
+            IDictionary<string, string> options,
+            Action throwIfCancelled,
+            Action<ExtractionProgressEvent> progress,
+            Action<string> log,
+            Action<string> phase,
+            ExternalProcessRunner processRunner)
+        {
+            return Execute(AssetExtractorRegistry.Find(extractorId), input, outputDir, options, throwIfCancelled, progress, log, phase, processRunner);
+        }
+
+        public static CollectorResult Execute(
+            IAssetExtractor extractor,
+            string input,
+            string outputDir,
+            IDictionary<string, string> options,
+            Action throwIfCancelled,
+            Action<ExtractionProgressEvent> progress,
+            Action<string> log,
+            Action<string> phase,
+            ExternalProcessRunner processRunner)
+        {
+            ExtractionRequest request = new ExtractionRequest(input, outputDir, throwIfCancelled, progress, log, options);
+            if (processRunner != null) request.ProcessRunner = processRunner;
+            if (phase != null) request.PhaseChanged = phase;
+            return extractor.Run(request);
+        }
+
+        /// <summary>Same as <see cref="Execute(string,string,string,IDictionary{string,string},Action,Action{ExtractionProgressEvent},Action{string},Action{string},ExternalProcessRunner)"/> but returns the summary used by the UI and reports.</summary>
+        public static OperationResult ExecuteTimed(
+            string extractorId,
+            string engineName,
+            string input,
+            string outputDir,
+            IDictionary<string, string> options,
+            Action throwIfCancelled,
+            Action<ExtractionProgressEvent> progress,
+            Action<string> log,
+            Action<string> phase,
+            ExternalProcessRunner processRunner)
+        {
+            return ExecuteTimed(AssetExtractorRegistry.Find(extractorId), engineName, input, outputDir, options, throwIfCancelled, progress, log, phase, processRunner);
+        }
+
+        public static OperationResult ExecuteTimed(
+            IAssetExtractor extractor,
+            string engineName,
+            string input,
+            string outputDir,
+            IDictionary<string, string> options,
+            Action throwIfCancelled,
+            Action<ExtractionProgressEvent> progress,
+            Action<string> log,
+            Action<string> phase,
+            ExternalProcessRunner processRunner)
+        {
+            DateTime start = DateTime.UtcNow;
+            CollectorResult result = Execute(extractor, input, outputDir, options, throwIfCancelled, progress, log, phase, processRunner);
+            return OperationResult.From(engineName, outputDir, result, DateTime.UtcNow - start);
         }
 
         private static IDictionary<string, string> BuildOptions(string extractorId, IDictionary<string, string> user)
