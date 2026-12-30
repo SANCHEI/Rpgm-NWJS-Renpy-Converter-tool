@@ -2,6 +2,11 @@ name: Build Windows Release
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag (vX.Y.Z) to build and publish; leave empty to only build
+        required: false
+        type: string
   workflow_call:
     inputs:
       tag:
@@ -21,6 +26,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
 
       - name: Resolve release tag
         shell: powershell
@@ -97,7 +104,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view $env:RELEASE_TAG > $null 2>&1
+          # gh writes "release not found" to stderr; under the default Stop preference that would abort the step.
+          $ErrorActionPreference = 'Continue'
+          gh release view $env:RELEASE_TAG *> $null
           if ($LASTEXITCODE -ne 0) {
             python source/scripts/prepare_release.py --notes $($env:RELEASE_TAG.TrimStart('v')) | Out-File -FilePath release\NOTES.md -Encoding utf8
             gh release create $env:RELEASE_TAG --title "Game Asset Tool $($env:RELEASE_TAG.TrimStart('v'))" --notes-file release\NOTES.md
